@@ -119,3 +119,12 @@ test('fix readings: original=replacement lines are applied before romanizing; ba
   const r = R.convert('[00:01.00]貴方様 x\n[00:02.00]y', { han: 'ja', fix: '貴方様=anatasama\nno equals here\n=empty\na=b=c' }, {}).text;
   assert.equal(r, '[00:01.00]anatasama x\n[00:02.00]y');
 });
+
+test('song info lines are copied, not romanized, capitalized or interleaved', () => {
+  const info = '[ar:NewJeans (뉴진스)]\n[ti:right now]\n[al:夜空]\n[offset:0]\n[tool:LDDC v0.9.2 https://github.com/chenmozhijin/LDDC]\n';
+  for (const o of [{}, { cap: true }, { both: true }, { fix: '뉴진스=x' }]) {
+    const r = R.convert(info + '[00:01.00]hello', o, {});
+    assert.ok(r.text.startsWith(info), r.text);
+    assert.equal(r.missing.size, 0);
+  }
+});

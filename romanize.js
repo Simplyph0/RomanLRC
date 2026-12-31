@@ -144,7 +144,7 @@ const realKanji = s => s.replace(/[\u2e80-\u2fd5\uf900-\ufaff]/g, c => {
 /* ---------- line handling ---------- */
 const reKana = /[぀-ヿㇰ-ㇿ]/, reHan = /[㐀-鿿豈-﫿]/, reHangul = /[가-힣]/;
 const reTime = /^((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$/;
-const reMeta = /^(\[[A-Za-z#]+:)(.*)(\])\s*$/;
+const reMeta = /^\s*\[[A-Za-z#]+:.*\]\s*$/; // song info like [ar:...], not lyrics
 const reWordTime = /<\d+:\d+(?:[.:]\d+)?>/g;
 
 /* Replace every match of `re`; `fn(match, at)` may fill `at` with the output offset of each matched character. */
@@ -238,9 +238,9 @@ function convert(text, opts, deps) {
   const lines = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/^﻿/, '');
-    let m, tags = '', body = line, pre = '', post = '';
+    if (reMeta.test(line)) { lines.push(line); continue; }
+    let m, tags = '', body = line;
     if ((m = line.match(reTime))) { tags = m[1]; body = m[2].trim(); }
-    else if ((m = line.match(reMeta))) { pre = m[1]; body = m[2]; post = m[3]; }
     const { text: plainBody, stamps } = splitWordTimes(realKanji(body));
     const maps = stamps.length && opts.ts !== false && opts.word !== 'off' ? [] : null;
     const total = bare(plainBody).length;
@@ -256,7 +256,7 @@ function convert(text, opts, deps) {
     if (opts.cap && r) r = r.replace(/[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/, c => c.toUpperCase());
     const same = r === body;
     if (maps && !failed) r = joinWordTimes(r, stamps, total, maps, opts.word === 'syllable');
-    const rom = (opts.ts !== false ? tags : '') + pre + r + post;
+    const rom = (opts.ts !== false ? tags : '') + r;
     if (opts.both && body.trim() && !same) lines.push(line, rom, '');
     else lines.push(rom);
   }
