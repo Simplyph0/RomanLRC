@@ -46,8 +46,9 @@
   <label><input type="checkbox" id="cap"> Capitalize lines</label>
   <label><input type="checkbox" id="both"> Interleave original</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
-  <button id="open">Open .lrc…</button>
-  <input type="file" id="file" accept=".lrc,.txt,text/plain" hidden>
+  <button id="open">Open .lrc or Lyricsfile…</button>
+  <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
+  <span id="note" role="status" style="color:var(--mut);font-size:12px"></span>
   <span id="status"></span>
 </header>
 <details id="fixbox" style="padding:6px 16px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mut)">
@@ -56,8 +57,8 @@
 </details>
 <main>
   <section>
-    <div class="bar"><span>Original</span><button id="clear">Clear</button></div>
-    <textarea id="in" spellcheck="false" placeholder="Paste LRC lyrics here, or drop a .lrc file…"></textarea>
+    <div class="bar"><span>Original</span><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
+    <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) lyrics here, or drop a file…"></textarea>
   </section>
   <section>
     <div class="bar"><span>Romanized</span><button id="copy">Copy</button><button id="save">Download</button></div>
@@ -66,6 +67,8 @@
 </main>
 
 <script src="romanize.js"></script>
+<script src="lrcsync.js"></script>
+<script src="lyricsfile.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const inp = $('in'), out = $('out'), status = $('status');
@@ -115,21 +118,38 @@ inp.addEventListener('input', render);
 try { $('fix').value = localStorage.getItem('fix') || ''; $('fixbox').open = !!$('fix').value; } catch (e) {}
 $('fix').addEventListener('input', () => { try { localStorage.setItem('fix', $('fix').value); } catch (e) {} render(); });
 
-$('clear').onclick = () => { inp.value = ''; render(); inp.focus(); };
+$('clear').onclick = () => { inp.value = ''; $('note').textContent = ''; render(); inp.focus(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
-function readFile(f) { if (f) f.text().then(t => { inp.value = t; render(); }); }
+/* Put text in the input; a Lyricsfile (YAML) is converted to LRC first. */
+function load(t) {
+  $('note').textContent = '';
+  if (Lyricsfile.detect(t)) {
+    try {
+      const r = Lyricsfile.toLrc(t);
+      t = r.lrc; $('note').textContent = ['Converted Lyricsfile to LRC', ...r.notes].join('; ');
+    } catch (e) { $('note').textContent = 'Could not convert this Lyricsfile. ' + e.message; }
+  }
+  inp.value = t; render();
+}
+inp.addEventListener('paste', e => {
+  const t = e.clipboardData.getData('text');
+  if (Lyricsfile.detect(t)) { e.preventDefault(); load(t); }
+});
+function readFile(f) { if (f) f.text().then(load); }
 [inp, out].forEach(el => {
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop'); });
   el.addEventListener('dragleave', () => el.classList.remove('drop'));
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drop'); readFile(e.dataTransfer.files[0]); });
 });
 $('copy').onclick = async () => { await navigator.clipboard.writeText(out.textContent); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy', 1000); };
-$('save').onclick = () => {
+function download(text, name) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([out.textContent], { type: 'text/plain;charset=utf-8' }));
-  a.download = 'romanized.lrc'; a.click(); URL.revokeObjectURL(a.href);
-};
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+$('save').onclick = () => download(out.textContent, 'romanized.lrc');
+$('saveorig').onclick = () => download(inp.value, 'lyrics.lrc');
 
 inp.value = `[ti:Sample]
 [00:01.00]夜空に星が光る

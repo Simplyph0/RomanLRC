@@ -59,12 +59,13 @@
     <select id="mode"><option value="stamps">Rewritten timestamps</option><option value="tag">[offset:] tag (old style)</option></select>
   </label>
   <span id="hint" style="color:var(--mut);font-size:12px">+ = lyrics later, − = earlier</span>
+  <span id="note" role="status" style="color:var(--mut);font-size:12px"></span>
 </header>
 <main>
   <section>
-    <div class="bar"><span>Lyrics (paste or drop .lrc)</span><button id="open">Open…</button><button id="clear">Clear</button></div>
-    <textarea id="in" spellcheck="false" placeholder="Paste LRC here, or drop a file…"></textarea>
-    <input type="file" id="file" accept=".lrc,.txt,text/plain" hidden>
+    <div class="bar"><span>Lyrics (paste or drop .lrc or Lyricsfile)</span><button id="open">Open…</button><button id="clear">Clear</button></div>
+    <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) here, or drop a file…"></textarea>
+    <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
   </section>
   <section>
     <div class="bar"><span>Live preview</span><button id="copy">Copy adjusted</button><button id="save">Download adjusted</button></div>
@@ -74,6 +75,7 @@
 <audio id="audio" hidden></audio>
 
 <script src="lrcsync.js"></script>
+<script src="lyricsfile.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const inp = $('in'), play = $('play'), audio = $('audio');
@@ -151,10 +153,25 @@ $('shift').oninput = () => tick(true);
 $('zero').onclick = () => setShift(0);
 
 inp.addEventListener('input', build);
-$('clear').onclick = () => { inp.value = ''; build(); inp.focus(); };
+$('clear').onclick = () => { inp.value = ''; $('note').textContent = ''; build(); inp.focus(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
-function readFile(f) { if (f) f.text().then(t => { inp.value = t; build(); }); }
+/* Put text in the input; a Lyricsfile (YAML) is converted to LRC first. */
+function load(t) {
+  $('note').textContent = '';
+  if (Lyricsfile.detect(t)) {
+    try {
+      const r = Lyricsfile.toLrc(t);
+      t = r.lrc; $('note').textContent = ['Converted Lyricsfile to LRC', ...r.notes].join('; ');
+    } catch (e) { $('note').textContent = 'Could not convert this Lyricsfile. ' + e.message; }
+  }
+  inp.value = t; build();
+}
+inp.addEventListener('paste', e => {
+  const t = e.clipboardData.getData('text');
+  if (Lyricsfile.detect(t)) { e.preventDefault(); load(t); }
+});
+function readFile(f) { if (f) f.text().then(load); }
 [inp, play].forEach(el => {
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop'); });
   el.addEventListener('dragleave', () => el.classList.remove('drop'));

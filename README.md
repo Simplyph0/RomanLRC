@@ -7,6 +7,7 @@ Paste or drop CJK `.lrc` lyrics and get romanized lyrics in a separate pane, liv
 - **Korean** → Revised Romanization (with basic linking of final consonants)
 - LRC timestamps and `[ti:]`/`[ar:]` metadata are preserved (timestamps optional)
 - **Word-synced lyrics**: enhanced LRC tags `<mm:ss.xx>` are kept. *Word timing* picks one tag per romanized word, *Syllable* (also keeps tags inside words where the reading can be split), or *Off*. Files without word tags are not given any
+- **Lyricsfile** input: paste, drop or open a [Lyricsfile](https://github.com/tranxuanthang/lyricsfile) (the YAML format used by LRCGET and LRCLIB) on either page and it is converted to LRC, with word timings
 - **Sync tester** page: play lyrics against your audio, with the current word highlighted if the file has word tags, and shift the timing
 - Options: interleave original lines, capitalize lines, copy, download as `.lrc`
 - **Fix readings** box: one `original=replacement` per line (e.g. `貴方様=anatasama`) for words the dictionary reads wrong; applied before romanizing and remembered in your browser
@@ -29,7 +30,7 @@ Everything it needs is in `vendor/`, so no internet is required after you have t
 npm test                # Node 18+, no dependencies to install
 ```
 
-The converter is `romanize.js` (works in browser and Node); `index.html` is the UI.
+The converter is `romanize.js` and the Lyricsfile parser is `lyricsfile.js` (both work in browser and Node); `index.html` is the UI.
 
 ## Limitations
 
