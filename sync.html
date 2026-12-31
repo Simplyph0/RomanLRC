@@ -66,9 +66,9 @@
 </header>
 <main>
   <section>
-    <div class="bar"><span>Lyrics (paste or drop .lrc or Lyricsfile)</span><button id="open">Open…</button><button id="clear">Clear</button></div>
-    <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) here, or drop a file…"></textarea>
-    <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
+    <div class="bar"><span>Lyrics (paste or drop LRC, Lyricsfile or TTML)</span><button id="open">Open…</button><button id="clear">Clear</button></div>
+    <textarea id="in" spellcheck="false" placeholder="Paste LRC, Lyricsfile (YAML) or TTML here, or drop a file…"></textarea>
+    <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,.ttml,.xml,text/plain" hidden>
   </section>
   <section>
     <div class="bar"><span>Live preview</span><button id="edit" title="Open the adjusted lyrics in the word timing editor">Edit word timing</button><button id="copy">Copy adjusted</button><button id="save">Download adjusted</button></div>
@@ -79,6 +79,7 @@
 
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
+<script src="ttml.js"></script>
 <script src="audiostore.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -170,20 +171,23 @@ inp.addEventListener('input', build);
 $('clear').onclick = () => { inp.value = ''; $('note').textContent = ''; build(); inp.focus(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
-/* Put text in the input; a Lyricsfile (YAML) is converted to LRC first. */
+/* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
+const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
+/* Put text in the input; a Lyricsfile or TTML is converted to LRC first. */
 function load(t) {
   $('note').textContent = '';
-  if (Lyricsfile.detect(t)) {
+  const from = importer(t);
+  if (from) {
     try {
-      const r = Lyricsfile.toLrc(t);
-      t = r.lrc; $('note').textContent = ['Converted Lyricsfile to LRC', ...r.notes].join('; ');
-    } catch (e) { $('note').textContent = 'Could not convert this Lyricsfile. ' + e.message; }
+      const r = from.toLrc(t);
+      t = r.lrc; $('note').textContent = [`Converted ${from.name} to LRC`, ...r.notes].join('; ');
+    } catch (e) { $('note').textContent = `Could not convert this ${from.name}. ` + e.message; }
   }
   inp.value = t; build();
 }
 inp.addEventListener('paste', e => {
   const t = e.clipboardData.getData('text');
-  if (Lyricsfile.detect(t)) { e.preventDefault(); load(t); }
+  if (importer(t)) { e.preventDefault(); load(t); }
 });
 function readFile(f) { if (f) f.text().then(load); }
 [inp, play].forEach(el => {

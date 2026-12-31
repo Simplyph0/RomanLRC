@@ -231,5 +231,5 @@ function toLrc(text) {
   return { lrc: head.concat(body).join('\n') + '\n', notes };
 }
 
-return { detect, toLrc, parseYaml };
+return { detect, toLrc, parseYaml, name: 'Lyricsfile' };
 });

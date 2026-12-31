@@ -47,8 +47,8 @@
   <label><input type="checkbox" id="both"> Interleave original</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
   <a id="editlink" href="editor.html" style="color:var(--acc);font-size:13px">Word timing editor →</a>
-  <button id="open">Open .lrc or Lyricsfile…</button>
-  <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
+  <button id="open">Open lyrics…</button>
+  <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,.ttml,.xml,text/plain" hidden>
   <span id="note" role="status" style="color:var(--mut);font-size:12px"></span>
   <span id="status"></span>
 </header>
@@ -59,7 +59,7 @@
 <main>
   <section>
     <div class="bar"><span>Original</span><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
-    <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) lyrics here, or drop a file…"></textarea>
+    <textarea id="in" spellcheck="false" placeholder="Paste LRC, Lyricsfile (YAML) or TTML lyrics here, or drop a file…"></textarea>
   </section>
   <section>
     <div class="bar"><span>Romanized</span><button id="edit" title="Open the romanized lyrics in the word timing editor">Edit word timing</button><button id="copy">Copy</button><button id="save">Download</button></div>
@@ -70,6 +70,7 @@
 <script src="romanize.js"></script>
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
+<script src="ttml.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const inp = $('in'), out = $('out'), status = $('status');
@@ -123,20 +124,23 @@ $('fix').addEventListener('input', () => { try { localStorage.setItem('fix', $('
 $('clear').onclick = () => { inp.value = ''; $('note').textContent = ''; render(); inp.focus(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
-/* Put text in the input; a Lyricsfile (YAML) is converted to LRC first. */
+/* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
+const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
+/* Put text in the input; a Lyricsfile or TTML is converted to LRC first. */
 function load(t) {
   $('note').textContent = '';
-  if (Lyricsfile.detect(t)) {
+  const from = importer(t);
+  if (from) {
     try {
-      const r = Lyricsfile.toLrc(t);
-      t = r.lrc; $('note').textContent = ['Converted Lyricsfile to LRC', ...r.notes].join('; ');
-    } catch (e) { $('note').textContent = 'Could not convert this Lyricsfile. ' + e.message; }
+      const r = from.toLrc(t);
+      t = r.lrc; $('note').textContent = [`Converted ${from.name} to LRC`, ...r.notes].join('; ');
+    } catch (e) { $('note').textContent = `Could not convert this ${from.name}. ` + e.message; }
   }
   inp.value = t; render();
 }
 inp.addEventListener('paste', e => {
   const t = e.clipboardData.getData('text');
-  if (Lyricsfile.detect(t)) { e.preventDefault(); load(t); }
+  if (importer(t)) { e.preventDefault(); load(t); }
 });
 function readFile(f) { if (f) f.text().then(load); }
 [inp, out].forEach(el => {

@@ -5,9 +5,10 @@ Paste or drop CJK `.lrc` lyrics and get romanized lyrics in a separate pane, liv
 - **Japanese** → Hepburn romaji (kanji read via the kuromoji dictionary; particles は/を/へ read as *wa/o/e*)
 - **Chinese** → pinyin (tone marks, numbers, or none)
 - **Korean** → Revised Romanization (with basic linking of final consonants)
-- LRC timestamps and `[ti:]`/`[ar:]` metadata are preserved (timestamps optional)
+- LRC timestamps and `[ti:]`/`[ar:]` metadata are kept as they are (timestamps optional)
 - **Word-synced lyrics**: enhanced LRC tags `<mm:ss.xx>` are kept. *Word timing* picks one tag per romanized word, *Syllable* (also keeps tags inside words where the reading can be split), or *Off*. Files without word tags are not given any
 - **Lyricsfile** input: paste, drop or open a [Lyricsfile](https://github.com/tranxuanthang/lyricsfile) (the YAML format used by LRCGET and LRCLIB) on either page and it is converted to LRC, with word timings
+- **TTML** input: the Apple Music style used by the [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) is converted to LRC the same way. Translations are left out, and background vocals sung over the main line get their own line
 - **Sync tester** page: play lyrics against your audio, with the current word highlighted if the file has word tags, and shift the timing
 - **Word timing editor** page: fix the timing of individual words, with six ways to do it: *Timeline*, *Line strips*, *Re-tap*, *Table*, *Lyric sheet* and *One word at a time*. *Edit word timing* on the main page opens the romanized lyrics in it; you can also paste, type, open or drop lyrics there, next to any of the six views. Lines without word tags stay that way, and lines you don't touch are saved exactly as they were
 - **Remembered in your browser**: the last audio file (shared by the editor and Sync tester) and the lyrics in the editor stay on your device. The editor's view, speed, zoom and whether the lyrics box is shown are kept in a cookie
@@ -32,7 +33,7 @@ Everything it needs is in `vendor/`, so no internet is required after you have t
 npm test                # Node 18+, no dependencies to install
 ```
 
-The converter is `romanize.js` and the Lyricsfile parser is `lyricsfile.js` and the editor's file handling is `lrcedit.js` (all three work in browser and Node). The pages are `index.html`, `sync.html` and `editor.html`.
+The converter is `romanize.js`, the Lyricsfile and TTML parsers are `lyricsfile.js` and `ttml.js`, and the editor's file handling is `lrcedit.js` (all four work in browser and Node). The pages are `index.html`, `sync.html` and `editor.html`.
 
 ## Limitations
 
