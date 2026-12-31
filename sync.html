@@ -32,6 +32,7 @@
   textarea { font: 14px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; }
   #play .l { padding: 3px 8px; border-radius: 6px; color: var(--mut); cursor: pointer; font-size: 17px; }
   #play .l.on { color: var(--fg); background: color-mix(in srgb, var(--acc) 20%, transparent); font-weight: 600; }
+  #play .w.on { color: var(--acc); }
   #play .l:hover { border: 0; background: color-mix(in srgb, var(--acc) 10%, transparent); }
   .drop { outline: 2px dashed var(--acc); outline-offset: -6px; }
 </style>
@@ -86,7 +87,9 @@ function build() {
   play.textContent = '';
   els = lines.map((l, i) => {
     const d = document.createElement('div');
-    d.className = 'l'; d.textContent = l.text || '♪';
+    d.className = 'l';
+    if (l.words && l.text) l.words.forEach(w => { const s = document.createElement('span'); s.className = 'w'; s.textContent = w.text; d.appendChild(s); });
+    else d.textContent = l.text || '♪';
     d.onclick = () => seek(Math.max(0, (l.t + shiftMs()) / 1000));
     play.appendChild(d); return d;
   });
@@ -97,7 +100,7 @@ function build() {
 const now = () => useAudio ? audio.currentTime : clock;
 function seek(s) { if (useAudio) audio.currentTime = s; else clock = s; tick(true); }
 
-let activeIdx = -2;
+let activeIdx = -2, activeWord = null;
 function tick(force) {
   const t = now() * 1000;
   $('time').textContent = Math.floor(t / 60000) + ':' + ((t % 60000) / 1000).toFixed(1).padStart(4, '0');
@@ -108,6 +111,14 @@ function tick(force) {
     if (els[activeIdx]) els[activeIdx].classList.remove('on');
     activeIdx = a;
     if (els[a]) { els[a].classList.add('on'); els[a].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  const words = lines[a] && lines[a].text && lines[a].words;
+  let w = null;
+  if (words) for (let i = 0; i < words.length && words[i].t + sh <= t; i++) w = els[a].children[i];
+  if (w !== activeWord) {
+    if (activeWord) activeWord.classList.remove('on');
+    if (w) w.classList.add('on');
+    activeWord = w;
   }
 }
 function loop(ts) {

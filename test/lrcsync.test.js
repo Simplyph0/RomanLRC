@@ -22,5 +22,15 @@ test('offset tag mode updates an existing tag', () => {
 });
 test('parse expands multi-stamp lines, strips word tags, applies offset tag', () => {
   const p = L.parse('[offset:1000]\n[00:05.00][00:02.00]hi <00:02.50>there');
-  assert.deepEqual(p, [{ t: 1000, text: 'hi there' }, { t: 4000, text: 'hi there' }]);
+  assert.deepEqual(p.map(({ t, text }) => ({ t, text })), [{ t: 1000, text: 'hi there' }, { t: 4000, text: 'hi there' }]);
+});
+test('parse gives word times, rebased for repeated lines, with the offset tag applied', () => {
+  const p = L.parse('[offset:1000]\n[00:05.00][00:02.00]hi <00:02.50>there<00:03.00>');
+  assert.deepEqual(p.map(l => l.words), [
+    [{ t: 1000, text: 'hi ' }, { t: 1500, text: 'there' }, { t: 2000, text: '' }],
+    [{ t: 4000, text: 'hi ' }, { t: 4500, text: 'there' }, { t: 5000, text: '' }],
+  ]);
+});
+test('lines without word tags get no words', () => {
+  assert.deepEqual(L.parse('[00:01.00]hi there'), [{ t: 1000, text: 'hi there' }]);
 });

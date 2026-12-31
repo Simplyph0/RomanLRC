@@ -40,6 +40,9 @@
     <select id="tone"><option value="symbol">nǐ hǎo</option><option value="num">ni3 hao3</option><option value="none">ni hao</option></select>
   </label>
   <label><input type="checkbox" id="ts" checked> Timestamps</label>
+  <label title="For lyrics with <mm:ss.xx> word tags. Word: one tag per romanized word. Syllable: also keep tags inside words.">Word timing
+    <select id="word"><option value="word">Word</option><option value="syllable">Syllable</option><option value="off">Off</option></select>
+  </label>
   <label><input type="checkbox" id="cap"> Capitalize lines</label>
   <label><input type="checkbox" id="both"> Interleave original</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
@@ -96,7 +99,7 @@ const needKuromoji = () => need('Japanese dictionary', async () => {
 
 function convert() {
   const res = RomanLRC.convert(inp.value, {
-    han: $('han').value, tone: $('tone').value,
+    han: $('han').value, tone: $('tone').value, word: $('word').value,
     ts: $('ts').checked, cap: $('cap').checked, both: $('both').checked, fix: $('fix').value,
   },{ tokenizer, pinyin: pinyinFn });
   if (res.missing.has('tokenizer')) needKuromoji();
@@ -108,7 +111,7 @@ function convert() {
 let pending = 0;
 function render() { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { out.textContent = convert(); }); }
 inp.addEventListener('input', render);
-['han','tone','ts','cap','both'].forEach(id => $(id).addEventListener('input', render));
+['han','tone','word','ts','cap','both'].forEach(id => $(id).addEventListener('input', render));
 try { $('fix').value = localStorage.getItem('fix') || ''; $('fixbox').open = !!$('fix').value; } catch (e) {}
 $('fix').addEventListener('input', () => { try { localStorage.setItem('fix', $('fix').value); } catch (e) {} render(); });
 
