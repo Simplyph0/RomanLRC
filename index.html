@@ -45,6 +45,7 @@
   </label>
   <label><input type="checkbox" id="cap"> Capitalize lines</label>
   <label><input type="checkbox" id="both"> Interleave original</label>
+  <label title="Take out lines like “Lyrics by” or 词：that some services put before the song starts"><input type="checkbox" id="credits" checked> Remove credits</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
   <a id="editlink" href="editor.html" style="color:var(--acc);font-size:13px">Word timing editor →</a>
   <button id="open">Open lyrics…</button>
@@ -71,6 +72,8 @@
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
 <script src="ttml.js"></script>
+<script src="credits.js"></script>
+<script src="settings.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const inp = $('in'), out = $('out'), status = $('status');
@@ -117,6 +120,8 @@ function convert(ts = $('ts').checked) {
 let pending = 0;
 function render() { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { out.textContent = convert().text; }); }
 inp.addEventListener('input', render);
+Settings.bind('romanizer', ['han', 'tone', 'word', 'ts', 'cap', 'both']);
+Settings.bind('shared', ['credits']);
 ['han','tone','word','ts','cap','both'].forEach(id => $(id).addEventListener('input', render));
 try { $('fix').value = localStorage.getItem('fix') || ''; $('fixbox').open = !!$('fix').value; } catch (e) {}
 $('fix').addEventListener('input', () => { try { localStorage.setItem('fix', $('fix').value); } catch (e) {} render(); });
@@ -126,6 +131,18 @@ $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
 /* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
 const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
+/* Take credits out of new lyrics if the switch is on. Turning it off again puts them back, unless the text was edited since. */
+let credits = null; // { before, after }
+function clean(t, whole = x => x) {
+  const r = $('credits').checked ? Credits.strip(t) : { text: t, note: '' };
+  credits = r.note ? { before: whole(t).replace(/\r\n/g, '\n'), after: whole(r.text).replace(/\r\n/g, '\n') } : null;
+  return r;
+}
+$('credits').addEventListener('change', () => {
+  if ($('credits').checked) { const r = clean(inp.value); if (r.note) { inp.value = r.text; $('note').textContent = r.note; } }
+  else if (credits && inp.value === credits.after) { inp.value = credits.before; $('note').textContent = 'Put the credits back'; }
+  render();
+});
 /* Put text in the input; a Lyricsfile or TTML is converted to LRC first. */
 function load(t) {
   $('note').textContent = '';
@@ -136,11 +153,15 @@ function load(t) {
       t = r.lrc; $('note').textContent = [`Converted ${from.name} to LRC`, ...r.notes].join('; ');
     } catch (e) { $('note').textContent = `Could not convert this ${from.name}. ` + e.message; }
   }
-  inp.value = t; render();
+  const c = clean(t);
+  if (c.note) $('note').textContent += ($('note').textContent && '; ') + c.note;
+  inp.value = c.text; render();
 }
 inp.addEventListener('paste', e => {
   const t = e.clipboardData.getData('text');
-  if (importer(t)) { e.preventDefault(); load(t); }
+  if (importer(t)) { e.preventDefault(); return load(t); }
+  const a = inp.selectionStart, b = inp.selectionEnd, v = inp.value, c = clean(t, x => v.slice(0, a) + x + v.slice(b));
+  if (c.note) { e.preventDefault(); inp.setRangeText(c.text, a, b, 'end'); $('note').textContent = c.note; render(); }
 });
 function readFile(f) { if (f) f.text().then(load); }
 [inp, out].forEach(el => {

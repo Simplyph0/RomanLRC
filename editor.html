@@ -104,7 +104,7 @@
 <div id="about"><span id="hint"></span> <span id="note" role="status"></span></div>
 <div id="work">
   <section id="side">
-    <div class="sidebar"><span>Lyrics</span><button id="clear">Clear</button></div>
+    <div class="sidebar"><span>Lyrics</span><label title="Take out lines like “Lyrics by” or 词：that some services put before the song starts"><input type="checkbox" id="credits" checked> Remove credits</label><button id="clear">Clear</button></div>
     <textarea id="text" spellcheck="false" aria-label="Lyrics" placeholder="Paste LRC, Lyricsfile (YAML) or TTML lyrics here, or drop a file…"></textarea>
   </section>
   <main id="stage"></main>
@@ -115,6 +115,8 @@
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
 <script src="ttml.js"></script>
+<script src="credits.js"></script>
+<script src="settings.js"></script>
 <script src="lrcedit.js"></script>
 <script src="audiostore.js"></script>
 <script>
@@ -168,11 +170,11 @@ const silence = () => synth([], Math.min(Math.max(...lines.map(l => l.end)) + 20
 
 /* ---------- remembered between visits: settings in a cookie, lyrics in localStorage, audio in AudioStore ---------- */
 function saveConfig() {
-  document.cookie = 'editor=' + encodeURIComponent(JSON.stringify({ view: D().id, speed: $('speed').value, zoom: A.pps, text: !$('side').hidden })) + '; max-age=31536000; SameSite=Lax';
+  Settings.write('editor', { view: D().id, speed: $('speed').value, zoom: A.pps, text: !$('side').hidden });
 }
 function loadConfig() {
-  let c = {};
-  try { c = JSON.parse(decodeURIComponent(document.cookie.match(/(?:^|; )editor=([^;]*)/)[1])) || {}; } catch (e) {}
+  const c = Settings.read('editor');
+  Settings.bind('shared', ['credits']);
   if ([...$('speed').options].some(o => o.value === c.speed)) $('speed').value = c.speed;
   if (c.zoom >= 60 && c.zoom <= 600) A.pps = +c.zoom;
   showText(c.text ?? innerWidth > 800); // hidden at first on phones, where it takes room from the view
@@ -431,22 +433,28 @@ $('openl').onclick = () => $('fl').click(); $('opena').onclick = () => $('fa').c
 
 /* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
 const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
-/* Read LRC, a Lyricsfile or TTML; throws a readable error. */
-function readLyrics(t) {
+/* Read LRC, a Lyricsfile or TTML; throws a readable error. `fresh`: new lyrics, so take credits out if the switch is on. */
+let credits = null; // { before, after }: turning the switch off puts them back, unless the lyrics were edited since
+function readLyrics(t, fresh) {
   let notes = [];
   const f = importer(t);
   if (f) { const r = f.toLrc(t); t = r.lrc; notes = [`Converted ${f.name} to LRC`, ...r.notes]; }
+  if (fresh) {
+    const c = $('credits').checked ? Credits.strip(t) : { note: '' };
+    credits = c.note ? { before: t, after: c.text } : null;
+    if (c.note) { t = c.text; notes.push(c.note); }
+  }
   const d = LrcEdit.open(t); if (!d.lines.length) throw new Error('No timestamped lines found in those lyrics.');
   if (d.lines.every(L => L.plain)) notes.push('These lyrics have no word timings, so each line moves as a whole');
   return { d, notice: notes.length ? notes.join('; ') + '.' : '' };
 }
 /* Returns whether the lyrics were loaded. */
-function openLyrics(t, from = '', wasDirty = false) {
+function openLyrics(t, from = '', wasDirty) {
   let r;
-  try { r = readLyrics(t); } catch (e) { notice = e.message; about(); return false; }
+  try { r = readLyrics(t, wasDirty === undefined); } catch (e) { notice = e.message; about(); return false; }
   if (!mayReplace()) return false;
   if (C.state !== 'idle') C.cancel();
-  setDoc(r.d); isSample = false; dirty = wasDirty; name = from.replace(/\.[^.]*$/, ''); saveLyrics();
+  setDoc(r.d); isSample = false; dirty = !!wasDirty; name = from.replace(/\.[^.]*$/, ''); saveLyrics();
   if (!ownAudio) silence();
   notice = r.notice;
   fresh(); return true;
@@ -459,7 +467,7 @@ function showText(on) { $('side').hidden = !on; $('textbtn').setAttribute('aria-
 /* Use what is in the box. Undo brings the previous lyrics back. `whole`: it is a different song, not a correction. */
 function applyText(whole) {
   clearTimeout(typing); if (box.value === LrcEdit.save(doc).replace(/\r\n/g, '\n')) return; // a textarea has no \r
-  let r; try { r = readLyrics(box.value); } catch (e) { notice = box.value.trim() ? e.message : 'The box is empty. The previous lyrics stay in the editor until you paste new ones.'; about(); return; }
+  let r; try { r = readLyrics(box.value, whole); } catch (e) { notice = box.value.trim() ? e.message : 'The box is empty. The previous lyrics stay in the editor until you paste new ones.'; about(); return; }
   if (C.state !== 'idle') C.cancel();
   const before = snap(), was = isSample; setDoc(r.d); isSample = false; notice = r.notice;
   if (was) { undo = []; redo = []; } else { undo.push(before); redo = []; }
@@ -474,6 +482,12 @@ box.onpaste = e => {
   const t = e.clipboardData.getData('text'), all = box.selectionStart === 0 && box.selectionEnd === box.value.length;
   if (all || importer(t)) { e.preventDefault(); box.value = t; applyText(true); }
 };
+$('credits').addEventListener('change', () => {
+  const now = LrcEdit.save(doc); let t = null, msg;
+  if ($('credits').checked) { const r = Credits.strip(now); if (r.note) { credits = { before: now, after: r.text }; t = r.text; msg = r.note + '.'; } }
+  else if (credits && now === credits.after) { t = credits.before; msg = 'Put the credits back.'; }
+  if (t !== null) { box.value = t; applyText(); syncText(); notice = msg; about(); }
+});
 $('clear').onclick = () => { box.value = ''; applyText(); box.focus(); };
 $('textbtn').onclick = () => { showText($('side').hidden); saveConfig(); render(); };
 let audioJob = 0; // only the newest request to open audio counts
@@ -513,7 +527,7 @@ addEventListener('resize', () => render());
 
 /* ---------- start: lyrics sent from another page, else the last ones, else the sample ---------- */
 cur = loadConfig(); sample(); show(cur);
-try { const s = JSON.parse(localStorage.getItem('editor')); if (s) openLyrics(s.text, s.name + '.lrc', s.dirty); } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem('editor')); if (s) openLyrics(s.text, s.name + '.lrc', !!s.dirty); } catch (e) {}
 try { const t = localStorage.getItem('editor-open'); localStorage.removeItem('editor-open'); if (t) openLyrics(t); } catch (e) {}
 AudioStore.load().then(a => { if (a && !audioJob) openAudio(a.file, a.name, true); });
 }
