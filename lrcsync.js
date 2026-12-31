@@ -20,14 +20,32 @@ function readOffset(text) {
   return 0;
 }
 
-/* Parsed lines for playback: [{ t (ms, offset tag applied), text }] sorted by time. */
+/* Split "<00:01.00>a <00:01.50>b" into [{ t, text }]; text before the first tag starts at lineT. A closing tag gives an empty last item. */
+function parseWords(body, lineT) {
+  const out = [];
+  let t = lineT, last = 0;
+  for (const m of body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>/g)) {
+    if (body.slice(last, m.index).trim()) out.push({ t, text: body.slice(last, m.index) });
+    t = toMs(m[1], m[2]); last = m.index + m[0].length;
+  }
+  return out.concat({ t, text: body.slice(last) });
+}
+
+/* Parsed lines for playback: [{ t (ms, offset tag applied), text, words? }] sorted by time.
+   words: [{ t, text }], only on lines that have <mm:ss.xx> tags. */
 function parse(text) {
   const off = readOffset(text), out = [];
   for (const raw of text.split(/\r?\n/)) {
     const m = raw.match(/^((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$/);
     if (!m) continue;
     const body = m[2].replace(/<\d+:\d+(?:[.:]\d+)?>/g, '').trim();
-    for (const t of m[1].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)) out.push({ t: toMs(t[1], t[2]) - off, text: body });
+    const times = [...m[1].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)].map(t => toMs(t[1], t[2]));
+    const tag = m[2].match(/<(\d+):(\d+(?:[.:]\d+)?)>/);
+    if (!tag) { for (const t of times) out.push({ t: t - off, text: body }); continue; }
+    // word tags are written for one of the line's timestamps (the last one before them); repeats keep the same rhythm
+    const first = toMs(tag[1], tag[2]), before = times.filter(t => t <= first);
+    const base = before.length ? Math.max(...before) : Math.min(...times), words = parseWords(m[2], base);
+    for (const t of times) out.push({ t: t - off, text: body, words: words.map(w => ({ t: w.t - base + t - off, text: w.text })) });
   }
   return out.sort((a, b) => a.t - b.t);
 }

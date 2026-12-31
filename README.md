@@ -5,7 +5,9 @@ Paste or drop CJK `.lrc` lyrics and get romanized lyrics in a separate pane, liv
 - **Japanese** → Hepburn romaji (kanji read via the kuromoji dictionary; particles は/を/へ read as *wa/o/e*)
 - **Chinese** → pinyin (tone marks, numbers, or none)
 - **Korean** → Revised Romanization (with basic linking of final consonants)
-- LRC timestamps and `[ti:]`/`[ar:]` metadata are preserved (timestamps optional); enhanced word tags `<mm:ss.xx>` are stripped
+- LRC timestamps and `[ti:]`/`[ar:]` metadata are preserved (timestamps optional)
+- **Word-synced lyrics**: enhanced LRC tags `<mm:ss.xx>` are kept. *Word timing* picks one tag per romanized word, *Syllable* (also keeps tags inside words where the reading can be split), or *Off*. Files without word tags are not given any
+- **Sync tester** page: play lyrics against your audio, with the current word highlighted if the file has word tags, and shift the timing
 - Options: interleave original lines, capitalize lines, copy, download as `.lrc`
 - **Fix readings** box: one `original=replacement` per line (e.g. `貴方様=anatasama`) for words the dictionary reads wrong; applied before romanizing and remembered in your browser
 
