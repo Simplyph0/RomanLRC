@@ -58,11 +58,11 @@
 </details>
 <main>
   <section>
-    <div class="bar"><span>Original</span><button id="edit" title="Open these lyrics in the word timing editor">Edit word timing</button><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
+    <div class="bar"><span>Original</span><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
     <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) lyrics here, or drop a file…"></textarea>
   </section>
   <section>
-    <div class="bar"><span>Romanized</span><button id="copy">Copy</button><button id="save">Download</button></div>
+    <div class="bar"><span>Romanized</span><button id="edit" title="Open the romanized lyrics in the word timing editor">Edit word timing</button><button id="copy">Copy</button><button id="save">Download</button></div>
     <div id="out"></div>
   </section>
 </main>
@@ -85,11 +85,10 @@ function loadScript(url) {
 }
 let pinyinFn = null, tokenizer = null, loading = {};
 function need(name, fn) {
-  if (loading[name]) return;
-  loading[name] = true;
+  if (loading[name]) return loading[name];
   status.textContent = 'Loading ' + name + '…';
-  fn().then(() => { status.textContent = ''; render(); })
-      .catch(e => { loading[name] = false; status.textContent = e.message; });
+  return loading[name] = fn().then(() => { status.textContent = ''; render(); return true; })
+      .catch(e => { loading[name] = null; status.textContent = e.message; return false; });
 }
 const needPinyin = () => need('pinyin', async () => {
   await loadScript('vendor/pinyin-pro.js');
@@ -101,19 +100,21 @@ const needKuromoji = () => need('Japanese dictionary', async () => {
     kuromoji.builder({ dicPath: 'vendor/dict/' }).build((e, t) => e ? rej(e) : res(t)));
 });
 
-function convert() {
+/* Returns { text, wait }: `wait` has a promise for each dictionary still loading, and until then `text` is incomplete. */
+function convert(ts = $('ts').checked) {
   const res = RomanLRC.convert(inp.value, {
     han: $('han').value, tone: $('tone').value, word: $('word').value,
-    ts: $('ts').checked, cap: $('cap').checked, both: $('both').checked, fix: $('fix').value,
+    ts, cap: $('cap').checked, both: $('both').checked, fix: $('fix').value,
   },{ tokenizer, pinyin: pinyinFn });
-  if (res.missing.has('tokenizer')) needKuromoji();
-  if (res.missing.has('pinyin')) needPinyin();
-  return res.text;
+  const wait = [];
+  if (res.missing.has('tokenizer')) wait.push(needKuromoji());
+  if (res.missing.has('pinyin')) wait.push(needPinyin());
+  return { text: res.text, wait };
 }
 
 /* ---------- UI ---------- */
 let pending = 0;
-function render() { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { out.textContent = convert(); }); }
+function render() { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => { out.textContent = convert().text; }); }
 inp.addEventListener('input', render);
 ['han','tone','word','ts','cap','both'].forEach(id => $(id).addEventListener('input', render));
 try { $('fix').value = localStorage.getItem('fix') || ''; $('fixbox').open = !!$('fix').value; } catch (e) {}
@@ -150,10 +151,22 @@ function download(text, name) {
   a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
 $('save').onclick = () => download(out.textContent, 'romanized.lrc');
-/* The editor picks these lyrics up when it opens, in this tab or a new one. */
-const toEditor = () => { try { localStorage.setItem('editor-open', inp.value); } catch (e) {} };
-$('edit').onclick = () => { toEditor(); location.href = 'editor.html'; };
-$('editlink').onclick = $('editlink').onauxclick = () => { if (inp.value.trim() && inp.value !== inp.defaultValue) toEditor(); }; // not the built-in sample
+/* The editor picks the romanized lyrics up when it opens, in this tab or a new one. It needs the timestamps even if they are hidden here.
+   Returns false if a dictionary is still loading. */
+function toEditor() {
+  const r = convert(true);
+  if (!r.wait.length) try { localStorage.setItem('editor-open', r.text); } catch (e) {}
+  return !r.wait.length;
+}
+async function openEditor() {
+  while (!toEditor()) if ((await Promise.all(convert(true).wait)).includes(false)) return; // the status line says what failed
+  location.href = 'editor.html';
+}
+$('edit').onclick = openEditor;
+$('editlink').onclick = $('editlink').onauxclick = e => {
+  if (!inp.value.trim() || inp.value === inp.defaultValue) return; // the built-in sample is not sent
+  if (!toEditor()) { e.preventDefault(); openEditor(); }
+};
 $('saveorig').onclick = () => download(inp.value, 'lyrics.lrc');
 
 inp.value = inp.defaultValue = `[ti:Sample]

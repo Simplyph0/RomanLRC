@@ -45,6 +45,7 @@
   <span class="grp">
     <button id="playbtn">▶ Play</button>
     <button id="restart" title="Back to start">⏮</button>
+    <button id="back" title="Back 5 seconds">−5s</button><button id="fwd" title="Forward 5 seconds">+5s</button>
     <span id="time">0:00.0</span>
   </span>
   <button id="audiobtn" title="Kept in this browser for next time, never uploaded">Load audio (optional)…</button>
@@ -139,6 +140,8 @@ function setRunning(r) {
 }
 $('playbtn').onclick = () => setRunning(!running);
 $('restart').onclick = () => seek(0);
+$('back').onclick = () => seek(Math.max(0, now() - 5));
+$('fwd').onclick = () => seek(now() + 5);
 audio.onended = () => setRunning(false);
 
 $('audiobtn').onclick = () => $('audiofile').click();
