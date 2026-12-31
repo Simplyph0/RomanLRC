@@ -458,7 +458,7 @@ addEventListener('resize', () => render());
 /* ---------- start: lyrics sent from another page, else the last ones, else the sample ---------- */
 cur = loadConfig(); sample(); show(cur);
 try { const s = JSON.parse(localStorage.getItem('editor')); if (s) openLyrics(s.text, s.name + '.lrc', s.dirty); } catch (e) {}
-try { const t = sessionStorage.getItem('editor-open'); sessionStorage.removeItem('editor-open'); if (t) openLyrics(t); } catch (e) {}
+try { const t = localStorage.getItem('editor-open'); localStorage.removeItem('editor-open'); if (t) openLyrics(t); } catch (e) {}
 AudioStore.load().then(a => { if (a && !audioJob) openAudio(a.file, a.name, true); });
 }
 </script>

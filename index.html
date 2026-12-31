@@ -46,7 +46,7 @@
   <label><input type="checkbox" id="cap"> Capitalize lines</label>
   <label><input type="checkbox" id="both"> Interleave original</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
-  <a href="editor.html" style="color:var(--acc);font-size:13px">Word timing editor →</a>
+  <a id="editlink" href="editor.html" style="color:var(--acc);font-size:13px">Word timing editor →</a>
   <button id="open">Open .lrc or Lyricsfile…</button>
   <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
   <span id="note" role="status" style="color:var(--mut);font-size:12px"></span>
@@ -150,10 +150,13 @@ function download(text, name) {
   a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
 $('save').onclick = () => download(out.textContent, 'romanized.lrc');
-$('edit').onclick = () => { try { sessionStorage.setItem('editor-open', inp.value); } catch (e) {} location.href = 'editor.html'; };
+/* The editor picks these lyrics up when it opens, in this tab or a new one. */
+const toEditor = () => { try { localStorage.setItem('editor-open', inp.value); } catch (e) {} };
+$('edit').onclick = () => { toEditor(); location.href = 'editor.html'; };
+$('editlink').onclick = $('editlink').onauxclick = () => { if (inp.value.trim() && inp.value !== inp.defaultValue) toEditor(); }; // not the built-in sample
 $('saveorig').onclick = () => download(inp.value, 'lyrics.lrc');
 
-inp.value = `[ti:Sample]
+inp.value = inp.defaultValue = `[ti:Sample]
 [00:01.00]夜空に星が光る
 [00:05.00]ありがとう、さようなら
 [00:09.00]사랑해 안녕하세요

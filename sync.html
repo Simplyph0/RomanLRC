@@ -41,7 +41,7 @@
 <header>
   <h1>LRC Sync Tester</h1>
   <a href="index.html">← Romanizer</a>
-  <a href="editor.html">Word timing editor →</a>
+  <a id="editlink" href="editor.html">Word timing editor →</a>
   <span class="grp">
     <button id="playbtn">▶ Play</button>
     <button id="restart" title="Back to start">⏮</button>
@@ -189,7 +189,10 @@ function readFile(f) { if (f) f.text().then(load); }
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drop'); readFile(e.dataTransfer.files[0]); });
 });
 
-$('edit').onclick = () => { try { sessionStorage.setItem('editor-open', adjusted()); } catch (e) {} location.href = 'editor.html'; };
+/* The editor picks these lyrics up when it opens, in this tab or a new one. */
+const toEditor = () => { try { localStorage.setItem('editor-open', adjusted()); } catch (e) {} };
+$('edit').onclick = () => { toEditor(); location.href = 'editor.html'; };
+$('editlink').onclick = $('editlink').onauxclick = () => { if (inp.value.trim() && inp.value !== inp.defaultValue) toEditor(); }; // not the built-in sample
 $('copy').onclick = async () => { await navigator.clipboard.writeText(adjusted()); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy adjusted', 1000); };
 $('save').onclick = () => {
   const a = document.createElement('a');
@@ -197,7 +200,7 @@ $('save').onclick = () => {
   a.download = 'adjusted.lrc'; a.click(); URL.revokeObjectURL(a.href);
 };
 
-inp.value = `[ti:Sample]\n[00:01.00]First line\n[00:04.00]Second line\n[00:07.50]Third line\n[00:11.00]Fourth line`;
+inp.value = inp.defaultValue = `[ti:Sample]\n[00:01.00]First line\n[00:04.00]Second line\n[00:07.50]Third line\n[00:11.00]Fourth line`;
 build();
 </script>
 </body>
