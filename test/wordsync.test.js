@@ -68,3 +68,17 @@ test('a tag on every character never changes the romanized text or the order of 
     }
   }
 });
+test('radical symbols that look like kanji are read as the kanji', async () => {
+  assert.equal(await run('<00:16.64>さあ <00:17.48>\u2f92<00:17.62>つけにいくだけよ<00:18.59>'), await run('<00:16.64>さあ <00:17.48>見<00:17.62>つけにいくだけよ<00:18.59>'));
+  assert.equal(await run('\u2f94いたいなら\u2f94ってよ'), await run('言いたいなら言ってよ'));
+  assert.equal(await run('\u2f00\u2f63モノの'), 'isshou mono no');
+  assert.equal(await run('\u2ed1い夜'), 'nagai yoru');
+  assert.equal(await run('\u2f92つけ', { fix: '見つけ=MITSUKE' }), 'MITSUKE');
+  assert.equal(await run('\u2f92つけ', { both: true }), '\u2f92つけ\nmitsuke\n');
+});
+test('hyphenated words keep a tag for each part', async () => {
+  assert.equal(await run('<00:02.87>Oh-<00:03.61>oh, <00:05.70>oh-<00:06.35>whoa<00:06.82>'), '<00:02.87>Oh-<00:03.61>oh, <00:05.70>oh-<00:06.35>whoa<00:06.82>');
+});
+test('Korean double rieul is ll', async () => {
+  assert.equal(await run('얼른 달라 사랑 빨리'), 'eolleun dalla sarang ppalli');
+});

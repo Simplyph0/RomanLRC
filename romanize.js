@@ -127,10 +127,19 @@ function korean(run, at = []) {
     at[i] = o.length;
     let init = KL[L];
     if (i > 0 && cs[i - 1] % 28 && KT_INIT[cs[i - 1] % 28] && L === 11) init = KT_INIT[cs[i - 1] % 28];
+    if (i > 0 && L === 5 && KT_FINAL[cs[i - 1] % 28] === 'l') init = 'l'; // ㄹㄹ is ll: 얼른 -> eolleun
     o += init + KV[V] + (link ? '' : KT_FINAL[Tt]);
   });
   return o;
 }
+
+/* Some lyrics (often copied from PDFs) contain symbols that look exactly like kanji but are different characters, which no dictionary knows:
+   Kangxi radicals and compatibility ideographs. Unicode maps those to the real kanji; the radicals below are ones it leaves out. */
+const RADICALS = '⻑長⻓长⻘青⻝食⻄西⻤鬼⻩黄⻨麦⻫斉⻭歯⻯竜⻲亀⻁虎⻆角⻅见⻋车⻔门⻚页⻛风⻜飞⻢马⻥鱼⻦鸟⻬齐⻮齿⻰龙⻣骨';
+const realKanji = s => s.replace(/[\u2e80-\u2fd5\uf900-\ufaff]/g, c => {
+  const i = RADICALS.indexOf(c), r = i >= 0 && i % 2 === 0 ? RADICALS[i + 1] : c.normalize('NFKC');
+  return r.length === 1 ? r : c; // same length, so word timings still line up
+});
 
 /* ---------- line handling ---------- */
 const reKana = /[぀-ヿㇰ-ㇿ]/, reHan = /[㐀-鿿豈-﫿]/, reHangul = /[가-힣]/;
@@ -208,7 +217,7 @@ function joinWordTimes(out, stamps, total, maps, syllable) {
     if (n === 0) k = 0;
     if (n === total) k = pos.length;
     if (k === undefined) continue;
-    const inside = k > 0 && k < pos.length && pos[k] === pos[k - 1] + 1;
+    const inside = k > 0 && k < pos.length && pos[k] === pos[k - 1] + 1 && out[pos[k - 1]] !== '-'; // oh-|oh is two sung words
     if (inside && !syllable) continue;
     const at = k > 0 && (end || k === pos.length) ? pos[k - 1] + 1 : k < pos.length ? pos[k] : out.length;
     if (at < last) continue;
@@ -223,7 +232,7 @@ function joinWordTimes(out, stamps, total, maps, syllable) {
 function convert(text, opts, deps) {
   const missing = new Set();
   // opts.fix: one "original=replacement" per line, applied before romanizing (for readings the dictionary gets wrong)
-  const fixes = (opts.fix || '').split(/\r?\n/).map(l => l.split('=')).filter(p => p.length === 2 && p[0]);
+  const fixes = realKanji(opts.fix || '').split(/\r?\n/).map(l => l.split('=')).filter(p => p.length === 2 && p[0]);
   let han = opts.han || 'auto';
   if (han === 'auto') han = reKana.test(text) ? 'ja' : 'zh';
   const lines = [];
@@ -232,7 +241,7 @@ function convert(text, opts, deps) {
     let m, tags = '', body = line, pre = '', post = '';
     if ((m = line.match(reTime))) { tags = m[1]; body = m[2].trim(); }
     else if ((m = line.match(reMeta))) { pre = m[1]; body = m[2]; post = m[3]; }
-    const { text: plainBody, stamps } = splitWordTimes(body);
+    const { text: plainBody, stamps } = splitWordTimes(realKanji(body));
     const maps = stamps.length && opts.ts !== false && opts.word !== 'off' ? [] : null;
     const total = bare(plainBody).length;
     body = plainBody;
