@@ -37,7 +37,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir _site
-          cp -r index.html sync.html romanize.js lrcsync.js lyricsfile.js vendor _site/
+          cp -r index.html sync.html editor.html romanize.js lrcsync.js lyricsfile.js lrcedit.js audiostore.js vendor _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

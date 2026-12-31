@@ -41,12 +41,14 @@
 <header>
   <h1>LRC Sync Tester</h1>
   <a href="index.html">← Romanizer</a>
+  <a href="editor.html">Word timing editor →</a>
   <span class="grp">
     <button id="playbtn">▶ Play</button>
     <button id="restart" title="Back to start">⏮</button>
     <span id="time">0:00.0</span>
   </span>
-  <button id="audiobtn">Load audio (optional)…</button>
+  <button id="audiobtn" title="Kept in this browser for next time, never uploaded">Load audio (optional)…</button>
+  <button id="noaudio" title="Remove audio" aria-label="Remove audio" hidden>✕</button>
   <input type="file" id="audiofile" accept="audio/*,video/*" hidden>
   <span class="grp">
     <label>Shift</label>
@@ -68,7 +70,7 @@
     <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
   </section>
   <section>
-    <div class="bar"><span>Live preview</span><button id="copy">Copy adjusted</button><button id="save">Download adjusted</button></div>
+    <div class="bar"><span>Live preview</span><button id="edit" title="Open the adjusted lyrics in the word timing editor">Edit word timing</button><button id="copy">Copy adjusted</button><button id="save">Download adjusted</button></div>
     <div id="play"></div>
   </section>
 </main>
@@ -76,6 +78,7 @@
 
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
+<script src="audiostore.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const inp = $('in'), play = $('play'), audio = $('audio');
@@ -140,12 +143,20 @@ audio.onended = () => setRunning(false);
 
 $('audiobtn').onclick = () => $('audiofile').click();
 $('audiofile').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  setRunning(false);
-  audio.src = URL.createObjectURL(f); useAudio = true;
-  $('audiobtn').textContent = '♪ ' + f.name;
-  tick(true);
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  setAudio(f, f.name); AudioStore.save(f);
 };
+/* Use this audio file, or none. */
+function setAudio(file, name) {
+  setRunning(false);
+  URL.revokeObjectURL(audio.src);
+  if (file) audio.src = URL.createObjectURL(file); else audio.removeAttribute('src');
+  useAudio = !!file;
+  $('audiobtn').textContent = file ? '♪ ' + name : 'Load audio (optional)…'; $('noaudio').hidden = !file;
+  tick(true);
+}
+$('noaudio').onclick = () => { setAudio(null); AudioStore.clear(); };
+AudioStore.load().then(a => { if (a && !useAudio) setAudio(a.file, a.name); });
 
 function setShift(v) { $('shift').value = v; tick(true); }
 document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => setShift(shiftMs() + +b.dataset.d));
@@ -178,6 +189,7 @@ function readFile(f) { if (f) f.text().then(load); }
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drop'); readFile(e.dataTransfer.files[0]); });
 });
 
+$('edit').onclick = () => { try { sessionStorage.setItem('editor-open', adjusted()); } catch (e) {} location.href = 'editor.html'; };
 $('copy').onclick = async () => { await navigator.clipboard.writeText(adjusted()); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy adjusted', 1000); };
 $('save').onclick = () => {
   const a = document.createElement('a');

@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LRC Word Timing Editor</title>
+<style>
+  :root { color-scheme: light; --bg:#fff; --fg:#1a1a1a; --mut:#666; --bd:#d6d6d6; --pane:#fafafa; --acc:#2a62d9; --on:#fff; --warn:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg:#16181c; --fg:#e8e8e8; --mut:#9aa0a6; --bd:#33373d; --pane:#1d2025; --acc:#6b9bff; --on:#0d1117; --warn:#ff8a80; } }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
+  header, .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--bd); }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  button, select, input { font: inherit; font-size: 13px; background: var(--pane); color: var(--fg); border: 1px solid var(--bd); border-radius: 6px; padding: 5px 10px; }
+  button { cursor: pointer; white-space: nowrap; } button:hover { border-color: var(--acc); } button:disabled { opacity: .4; cursor: default; }
+  button.main { background: var(--acc); border-color: var(--acc); color: var(--on); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  header a { color: var(--acc); font-size: 13px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  #tabs button { flex: none; background: none; border-color: transparent; color: var(--mut); font-size: 14px; }
+  #tabs button[aria-selected=true] { color: var(--fg); background: color-mix(in srgb, var(--acc) 20%, transparent); font-weight: 600; }
+  #about { color: var(--mut); font-size: 13px; padding: 8px 16px; }
+  #opena { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  body.drop #stage { outline: 2px dashed var(--acc); outline-offset: -6px; }
+  .time { font: 13px ui-monospace, Consolas, monospace; color: var(--mut); }
+  .gap { flex: 1; }
+  #stage { flex: 1; min-height: 0; overflow: auto; background: var(--pane); border-block: 1px solid var(--bd); position: relative; }
+  #now { padding: 8px 16px; min-height: 46px; font-size: 20px; text-align: center; color: var(--mut); }
+  #now .on { color: var(--acc); font-weight: 600; }
+  #keys { padding: 0 16px 8px; font-size: 13px; color: var(--mut); text-align: center; }
+  kbd { font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--bd); border-radius: 4px; padding: 0 5px; background: var(--pane); color: var(--fg); }
+  canvas { display: block; }
+  .grab { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; touch-action: none; z-index: 3; }
+  .grab::after { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--acc); }
+  .grab:hover::after, .grab.sel::after { left: 5px; width: 4px; }
+  .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); pointer-events: none; z-index: 4; }
+  /* A */
+  #a-scroll { height: 100%; overflow-x: auto; overflow-y: hidden; position: relative; }
+  #a-in { position: relative; height: 100%; min-height: 230px; }
+  #a-in canvas { position: sticky; left: 0; cursor: pointer; }
+  .blk { position: absolute; height: 46px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 22%, var(--pane)); padding: 10px 6px 0 9px; overflow: hidden; white-space: nowrap; cursor: pointer; }
+  .blk.sel { background: var(--acc); color: var(--on); }
+  .blk + .blk { margin-left: 0; }
+  /* B */
+  .row { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; padding: 6px 16px; }
+  .row.on { background: color-mix(in srgb, var(--acc) 9%, transparent); }
+  .row > button { padding: 5px 4px; }
+  .strip { position: relative; height: 56px; border-radius: 6px; background: var(--bg); overflow: hidden; border: 1px solid var(--bd); }
+  .strip canvas { position: absolute; inset: 0; }
+  .seg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; cursor: pointer; background: color-mix(in srgb, var(--acc) 14%, transparent); font-size: 14px; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
+  .seg.sel { background: color-mix(in srgb, var(--acc) 42%, transparent); }
+  .seg.on { font-weight: 700; }
+  /* C, F */
+  .center { max-width: 900px; min-height: 100%; margin: auto; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; gap: 18px; text-align: center; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  .big { font-size: clamp(24px, 5vw, 42px); line-height: 1.4; }
+  .big span { color: var(--mut); padding: 0 1px; border-radius: 6px; }
+  .big .done { color: var(--fg); } .big .next { background: var(--acc); color: var(--on); }
+  .cmp { position: relative; height: 74px; text-align: left; border: 1px solid var(--bd); border-radius: 6px; background: var(--bg); overflow: hidden; }
+  .cmp i { position: absolute; width: 3px; height: 30px; font-style: normal; background: var(--mut); } .cmp i.new { top: 40px; background: var(--acc); }
+  .cmp b { position: absolute; right: 6px; font: 12px system-ui; color: var(--mut); background: var(--bg); padding: 0 3px; z-index: 1; }
+  .lens { position: relative; cursor: ew-resize; touch-action: none; border: 1px solid var(--bd); border-radius: 8px; overflow: hidden; background: var(--bg); height: 210px; }
+  .lens .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--acc); }
+  .lens .lab { position: absolute; bottom: 8px; padding-left: 7px; white-space: nowrap; color: var(--fg); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg), 0 0 2px var(--bg); border-left: 1px dashed var(--fg); }
+  .lens .lab.sel { color: var(--acc); font-weight: 600; border: 0; font-size: 18px; }
+  /* D */
+  table { border-collapse: collapse; margin: 0 auto; width: 100%; max-width: 820px; }
+  th { position: sticky; top: 0; background: var(--pane); z-index: 1; font-size: 13px; text-align: left; color: var(--mut); font-weight: 500; }
+  td, th { padding: 3px 8px; border-bottom: 1px solid var(--bd); }
+  tr.ln td { padding-top: 14px; color: var(--mut); font-size: 13px; }
+  tr.sel { background: color-mix(in srgb, var(--acc) 20%, transparent); } tr.on td:nth-child(2) { color: var(--acc); font-weight: 700; }
+  td input { width: 92px; font-family: ui-monospace, Consolas, monospace; }
+  td button { padding: 4px 7px; } td .btns { justify-content: flex-start; flex-wrap: nowrap; gap: 4px; }
+  /* E */
+  .sheet { max-width: 760px; margin: auto; padding: 24px 16px 150px; font-size: 24px; line-height: 2.1; }
+  .sheet p { margin: 0; color: var(--mut); } .sheet p.on { color: var(--fg); }
+  .wd { cursor: ew-resize; padding: 3px 2px; border-radius: 6px; touch-action: none; user-select: none; white-space: pre; border-bottom: 2px solid transparent; }
+  .wd:hover { border-color: var(--acc); } .wd.on { color: var(--acc); } .wd.sel { background: var(--acc); color: var(--on); }
+  .pop { position: absolute; z-index: 9; background: var(--bg); border: 1px solid var(--bd); border-radius: 10px; padding: 10px; box-shadow: 0 6px 24px #0004; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 326px; max-width: calc(100% - 16px); line-height: 1.5; }
+  .pop .time { width: 100%; text-align: center; font-size: 15px; color: var(--fg); }
+</style>
+</head>
+<body>
+<header><h1>Word timing editor</h1><a href="index.html">← Romanizer</a><a href="sync.html">Sync tester</a><div id="tabs" role="tablist"></div></header>
+<div class="bar">
+  <button id="play" class="main">▶ Play</button>
+  <button id="hear">Hear this word</button>
+  <span class="time" id="time">0:00.00</span>
+  <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
+  <button id="undo">Undo</button><button id="redo">Redo</button>
+  <span class="gap"></span>
+  <button id="openl">Open lyrics…</button><button id="opena" title="Kept in this browser for next time, never uploaded">Open audio…</button><button id="noaudio" title="Remove audio" aria-label="Remove audio" hidden>✕</button><button id="reset" title="Forget these lyrics and this audio, and start over with the sample song">Reset to sample</button><button id="copy">Copy LRC</button><button id="save">Download</button>
+  <input type="file" id="fl" accept=".lrc,.txt,.yaml,.yml" hidden><input type="file" id="fa" accept="audio/*,video/*" hidden>
+</div>
+<div id="about"><span id="hint"></span> <span id="note" role="status"></span></div>
+<main id="stage"></main>
+<div id="now"></div>
+<div id="keys"></div>
+<audio id="audio" hidden></audio>
+<script src="lrcsync.js"></script>
+<script src="lyricsfile.js"></script>
+<script src="lrcedit.js"></script>
+<script src="audiostore.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), stage = $('stage'), audio = $('audio'), css = n => getComputedStyle(document.documentElement).getPropertyValue(n);
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const fmt = ms => { const c = Math.round(ms / 10); return Math.floor(c / 6000) + ':' + String((c % 6000 / 100).toFixed(2)).padStart(5, '0'); };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+/* ---------- song ---------- */
+// Invented sample lyrics. `off` words are deliberately mistimed so there is something to fix.
+const SAMPLE = [
+  [1000, 3900, [['Paper ', 1000], ['lanterns ', 1450], ['over ', 2250], ['the ', 2800], ['river', 3050]]],
+  [4500, 7400, [['밤하늘에 ', 4500], ['작은 ', 5500], ['불빛이 ', 6000, 380], ['떠', 6900]]],
+  [8000, 11000, [['Count ', 8000], ['them ', 8400], ['slowly, ', 8750], ['one ', 9600, -420], ['by ', 10000], ['one', 10350]]],
+  [11600, 14600, [['君', 11600], ['の', 12050], ['声', 12300], ['が', 12800], ['聞こえる', 13100, 350]]],
+  [15200, 18400, [['Hold ', 15200], ['the ', 15600], ['note ', 15850], ['until ', 17000, -500], ['morning', 17450]]],
+  [19000, 21600, [['다시 ', 19000], ['한번 ', 19600], ['불러줘', 20250]]],
+];
+let doc, lines = [], name = '', dirty = false, dur = 24000, sel = { l: 0, w: 0 }, peaks = new Float32Array(1), undo = [], redo = [], stopAt = null, loop = null, isSample = true, ownAudio = false, src = '';
+const setDoc = d => { doc = d; lines = d.lines; };
+
+/* A tone per word plus a soft beat for the sample song. Without `times`: silence, so lyrics can be played before a song is loaded. */
+function synth(times, ms) {
+  const sr = times.length ? 16000 : 8000, n = Math.ceil(ms / 1000 * sr), d = new Float32Array(n), scale = [262, 294, 330, 392, 440, 523];
+  times.forEach(([a, b], i) => {
+    const f = scale[(i * 5 + (i >> 2)) % 6], len = Math.min((b - a) / 1000 * .92, 1.6), s0 = Math.floor(a / 1000 * sr);
+    for (let j = 0; j < len * sr && s0 + j < n; j++) { const t = j / sr; d[s0 + j] += .5 * Math.min(1, t / .008) * Math.min(1, (len - t) / .04) * (.35 + .65 * Math.exp(-t * 4)) * (Math.sin(6.2832 * f * t) + .3 * Math.sin(12.566 * f * t)); }
+  });
+  if (times.length) for (let b = 0; b < ms; b += 500) for (let j = 0, s0 = b / 1000 * sr; j < 500 && s0 + j < n; j++) d[s0 + j] += .06 * Math.exp(-j / 90) * Math.sin(j * j * .37);
+  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, clamp(d[i], -1, 1) * 32000, true);
+  setPeaks(d, sr); dur = ms; setSrc(new Blob([v], { type: 'audio/wav' }));
+}
+function setSrc(blob) { URL.revokeObjectURL(src); src = URL.createObjectURL(blob); audio.src = src; audio.playbackRate = audio.defaultPlaybackRate = +$('speed').value; }
+function setPeaks(d, sr) { // loudest sample in every millisecond
+  peaks = new Float32Array(Math.ceil(d.length / sr * 1000)); let top = .01;
+  for (let i = 0; i < d.length; i++) { const k = Math.floor(i / sr * 1000), a = Math.abs(d[i]); if (a > peaks[k]) { peaks[k] = a; if (a > top) top = a; } }
+  for (let i = 0; i < peaks.length; i++) peaks[i] /= top;
+}
+function sample() {
+  isSample = true; ownAudio = false; dirty = false; name = 'sample';
+  const f = LrcSync.fmt;
+  setDoc(LrcEdit.open('[ti:Paper Lanterns (sample)]\n' + SAMPLE.map(([a, e, w]) => `[${f(a)}]` + w.map(([text, t, off = 0]) => `<${f(t + off)}>${text}`).join('') + `<${f(e)}>`).join('\n') + '\n'));
+  synth(SAMPLE.flatMap(([, e, w]) => w.map(([, t], i) => [t, w[i + 1] ? w[i + 1][1] : e])), 23000);
+}
+/* Silence as long as the lyrics (at most 30 minutes, in case of a wild timestamp). */
+const silence = () => synth([], Math.min(Math.max(...lines.map(l => l.end)) + 2000, 18e5));
+
+/* ---------- remembered between visits: settings in a cookie, lyrics in localStorage, audio in AudioStore ---------- */
+function saveConfig() {
+  document.cookie = 'editor=' + encodeURIComponent(JSON.stringify({ view: D().id, speed: $('speed').value, zoom: A.pps })) + '; max-age=31536000; SameSite=Lax';
+}
+function loadConfig() {
+  let c = {};
+  try { c = JSON.parse(decodeURIComponent(document.cookie.match(/(?:^|; )editor=([^;]*)/)[1])) || {}; } catch (e) {}
+  if ([...$('speed').options].some(o => o.value === c.speed)) $('speed').value = c.speed;
+  if (c.zoom >= 60 && c.zoom <= 600) A.pps = +c.zoom;
+  return Math.max(0, views.findIndex(v => v.id === c.view));
+}
+function saveLyrics() { if (!isSample) try { localStorage.setItem('editor', JSON.stringify({ text: LrcEdit.save(doc), name, dirty })); } catch (e) {} }
+
+/* ---------- editing ---------- */
+// w === words.length means the end of the line
+const at = (l, w) => LrcEdit.at(doc, l, w);
+const setT = (l, w, t) => LrcEdit.setT(doc, l, w, t, Math.max(dur, lines[l].end));
+const edges = L => L.words.length + (L.plain ? 0 : 1); // a line without word tags has no end in the file
+const snap = () => JSON.stringify(doc);
+function edit(fn) { const b = snap(); fn(); commit(b); }
+function commit(before) { if (before !== snap()) { undo.push(before); redo = []; dirty = true; saveLyrics(); } render(); }
+function history(from, to) { if (!from.length) return; to.push(snap()); setDoc(JSON.parse(from.pop())); dirty = true; saveLyrics(); sel.w = Math.min(sel.w, lines[sel.l].words.length); D().reset?.(); render(); }
+const nudge = d => edit(() => setT(sel.l, sel.w, at(sel.l, sel.w) + d));
+function select(l, w, seekTo) { sel = { l, w }; if (seekTo) seek(at(l, w)); render(); D().reveal?.(); }
+function step(d) {
+  let { l, w } = sel; w += d;
+  if (w < 0) { if (!l) return; l--; w = lines[l].words.length - 1; } else if (w >= lines[l].words.length) { if (l + 1 >= lines.length) return; l++; w = 0; }
+  select(l, w, audio.paused);
+}
+/* Drag a time: msPerPx converts movement. The view may redraw freely meanwhile. */
+function drag(e, l, w, msPerPx, done) {
+  e.preventDefault(); e.stopPropagation(); document.activeElement?.blur?.();
+  sel = { l, w }; const x0 = e.clientX, t0 = at(l, w), before = snap(); let moved = false;
+  const move = ev => { if (Math.abs(ev.clientX - x0) > 2) moved = true; if (moved) { setT(l, w, t0 + (ev.clientX - x0) * msPerPx); render(); } };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); done?.(moved); commit(before); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  render();
+}
+
+/* ---------- playback ---------- */
+const now = () => audio.currentTime * 1000;
+const seek = ms => { stopAt = null; loop = null; audio.currentTime = clamp(ms, 0, dur) / 1000; tick(); };
+function playFrom(a, b, looping) { seek(a); stopAt = b ?? null; loop = looping ? [a, b] : null; audio.play().catch(() => {}); }
+const wordEnd = (l, w) => w < lines[l].words.length ? at(l, w + 1) : at(l, w) + 400;
+const hear = () => playFrom(at(sel.l, sel.w), wordEnd(sel.l, sel.w));
+const toggle = () => { if (audio.paused) { stopAt = null; audio.play().catch(() => {}); } else { loop = null; audio.pause(); } };
+function active(t) {
+  let l = -1; lines.forEach((L, i) => { if (L.start <= t) l = i; });
+  if (l < 0) return { l, w: -1 };
+  let w = -1; if (t < lines[l].end) lines[l].words.forEach((x, i) => { if (x.t <= t) w = i; });
+  return { l, w };
+}
+let shown = '';
+function tick() {
+  const t = now(), a = active(t);
+  if (stopAt !== null && t >= stopAt) { if (loop) audio.currentTime = loop[0] / 1000; else { audio.pause(); stopAt = null; } }
+  $('time').textContent = fmt(t);
+  const key = a.l + ',' + a.w + ',' + snapN;
+  if (key !== shown) {
+    shown = key;
+    $('now').replaceChildren(...(a.l < 0 ? ['♪'] : lines[a.l].words.map((w, i) => h('span', { className: i === a.w ? 'on' : '', textContent: w.text }))));
+  }
+  D().tick?.(t, a);
+}
+(function frame() { if (!audio.paused) tick(); requestAnimationFrame(frame); })();
+audio.onplay = audio.onpause = audio.onemptied = () => { $('play').textContent = audio.paused ? '▶ Play' : '⏸ Pause'; };
+
+function wave(cv, t0, t1, w, hgt) {
+  const r = devicePixelRatio || 1; cv.width = w * r; cv.height = hgt * r; cv.style.width = w + 'px'; cv.style.height = hgt + 'px';
+  const c = cv.getContext('2d'); c.scale(r, r); c.fillStyle = css('--mut'); c.globalAlpha = .5;
+  for (let x = 0; x < w; x++) {
+    let m = 0; const a = Math.max(0, Math.floor(t0 + (t1 - t0) * x / w)), b = Math.min(peaks.length, Math.max(a + 1, Math.floor(t0 + (t1 - t0) * (x + 1) / w)));
+    for (let i = a; i < b; i++) if (peaks[i] > m) m = peaks[i];
+    if (m) c.fillRect(x, hgt / 2 - m * hgt * .46, 1, Math.max(1, m * hgt * .92));
+  }
+}
+const label = w => w.text.trim() || '·';
+const BASE = '<kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> move the word 10 ms (<kbd>Shift</kbd> 50) · <kbd>↑</kbd> <kbd>↓</kbd> previous or next word · <kbd>Enter</kbd> hear it';
+
+/* ---------- views ---------- */
+const A = {
+  id: 'timeline', name: 'Timeline', about: 'The whole song runs left to right over its waveform. Drag the blue edge where a word starts. Zoom in for precision.', keys: BASE, pps: 160,
+  mount() {
+    this.cv = h('canvas'); this.in = h('div', { id: 'a-in' }, this.cv); this.ph = h('div', { className: 'ph' });
+    this.sc = h('div', { id: 'a-scroll' }, this.in); this.sc.onscroll = () => this.draw();
+    this.zoom = h('input', { type: 'range', id: 'zoom', min: 60, max: 600, value: this.pps, title: 'Zoom' }); this.zoom.setAttribute('aria-label', 'Zoom');
+    this.zoom.style.cssText = 'position:absolute;right:16px;top:8px;z-index:6;width:140px;padding:0';
+    this.zoom.oninput = () => { const mid = (this.sc.scrollLeft + this.sc.clientWidth / 2) / this.pps; this.pps = +this.zoom.value; this.render(); this.sc.scrollLeft = mid * this.pps - this.sc.clientWidth / 2; this.draw(); };
+    this.zoom.onchange = saveConfig;
+    this.cv.onclick = e => seek((this.sc.scrollLeft + e.offsetX) / this.pps * 1000);
+    stage.append(this.sc, this.zoom);
+  },
+  draw() { const w = this.sc.clientWidth, t = this.sc.scrollLeft / this.pps * 1000; wave(this.cv, t, t + w / this.pps * 1000, w, this.H); },
+  render() {
+    const p = this.pps / 1000, full = Math.max(230, this.sc.clientHeight - 2); this.H = Math.min(260, full - 130); this.in.style.width = dur * p + 'px';
+    const kids = [this.cv, this.ph];
+    lines.forEach((L, l) => { const top = this.H + 14 + (l % 2) * 54;
+      L.words.forEach((w, i) => {
+        const b = h('div', { className: 'blk' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: label(w), title: fmt(w.t) });
+        b.style.cssText = `left:${w.t * p}px;width:${Math.max(3, (at(l, i + 1) - w.t) * p - 1)}px;top:${top}px`; b.onclick = () => select(l, i, true); kids.push(b);
+      });
+      for (let i = 0; i < edges(L); i++) { const g = h('div', { className: 'grab' + (sel.l === l && sel.w === i ? ' sel' : '') }); g.style.cssText = `left:${at(l, i) * p}px;top:${top}px;bottom:auto;height:46px`; g.onpointerdown = e => drag(e, l, i, 1000 / this.pps); kids.push(g); }
+    });
+    this.in.replaceChildren(...kids); this.draw(); this.tick(now());
+  },
+  reveal() { const x = at(sel.l, sel.w) * this.pps / 1000, s = this.sc; if (x < s.scrollLeft + 40 || x > s.scrollLeft + s.clientWidth - 80) s.scrollLeft = x - s.clientWidth / 3; },
+  tick(t) { const x = t * this.pps / 1000, s = this.sc; this.ph.style.left = x + 'px'; if (!audio.paused && (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth * .85)) s.scrollLeft = x - s.clientWidth * .2; },
+};
+
+const B = {
+  id: 'strips', name: 'Line strips', about: 'Every lyric line gets its own strip, stretched to full width. Drag the dividers between words.', keys: BASE,
+  range(l) { const L = lines[l], pad = 250; return [Math.max(0, L.start - pad), L.end + pad]; },
+  mount() { this.frozen = null; },
+  render() {
+    const y = stage.scrollTop, W = Math.max(120, stage.clientWidth - 122); this.rows = [];
+    stage.replaceChildren(...lines.map((L, l) => {
+      const [a, b] = this.frozen && this.frozen.l === l ? this.frozen.r : this.range(l), pc = t => (t - a) / (b - a) * 100, cv = h('canvas'), ph = h('div', { className: 'ph', hidden: true }), strip = h('div', { className: 'strip' }, cv, ph);
+      wave(cv, a, b, W, 54);
+      const segs = L.words.map((w, i) => { const s = h('div', { className: 'seg' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: label(w), title: fmt(w.t) }); s.style.cssText = `left:${pc(w.t)}%;width:${pc(at(l, i + 1)) - pc(w.t)}%`; s.onclick = () => select(l, i, true); return s; });
+      strip.append(...segs);
+      for (let i = 0; i < edges(L); i++) { const g = h('div', { className: 'grab' + (sel.l === l && sel.w === i ? ' sel' : '') }); g.style.left = pc(at(l, i)) + '%'; g.onpointerdown = e => { this.frozen = { l, r: [a, b] }; drag(e, l, i, (b - a) / strip.clientWidth, () => { this.frozen = null; }); }; strip.append(g); }
+      const btn = h('button', { textContent: '▶ ' + fmt(L.start).slice(0, -3), title: 'Play this line' }); btn.onclick = () => playFrom(L.start - 150, L.end);
+      const row = h('div', { className: 'row' }, btn, strip); this.rows.push({ row, ph, segs, a, b }); return row;
+    }));
+    stage.scrollTop = y; this.tick(now(), active(now()));
+  },
+  reveal() { this.rows[sel.l]?.row.scrollIntoView({ block: 'nearest' }); },
+  tick(t, a) { this.rows.forEach((r, i) => { const on = i === a.l; r.row.classList.toggle('on', on); r.ph.hidden = !(t >= r.a && t <= r.b && on); r.ph.style.left = (t - r.a) / (r.b - r.a) * 100 + '%'; r.segs.forEach((s, j) => s.classList.toggle('on', on && j === a.w)); }); if (!audio.paused && a.l !== this.last && a.l >= 0) { this.last = a.l; this.rows[a.l].row.scrollIntoView({ block: 'nearest' }); } },
+};
+
+const C = {
+  id: 'retap', name: 'Re-tap', about: 'Fix a line by feel: it plays from just before the line and you press Space on each word, then once more when the line ends. Compare old and new, and keep or retry.', state: 'idle', taps: [],
+  keys: '<kbd>Space</kbd> start, then tap each word · <kbd>Enter</kbd> play the line · <kbd>↑</kbd> <kbd>↓</kbd> previous or next line · <kbd>Esc</kbd> cancel · try 0.5× speed for fast lines',
+  mount() { this.reset(); }, reset() { this.state = 'idle'; this.taps = []; this.before = null; },
+  times: L => [...L.words.map(w => w.t), L.end].slice(0, edges(L)),
+  start() { audio.pause(); if (this.state === 'review') this.revert(); this.state = 'rec'; this.taps = []; this.before = snap(); this.old = this.times(lines[sel.l]); playFrom(lines[sel.l].start - 1500); render(); },
+  tap() {
+    if (this.state !== 'rec') return this.start();
+    const n = this.taps.length; this.taps.push(Math.round(Math.max(now(), n ? this.taps[n - 1] + 10 : 0) / 10) * 10);
+    if (this.taps.length === LrcEdit.taps(doc, sel.l)) { LrcEdit.retime(doc, sel.l, this.taps); this.state = 'review'; audio.pause(); }
+    render();
+  },
+  revert() { setDoc(JSON.parse(this.before)); }, cancel() { audio.pause(); if (this.state === 'review') this.revert(); this.reset(); render(); },
+  keep() { const b = this.before; this.reset(); commit(b); },
+  go(d) { if (this.state === 'review') this.keep(); else if (this.state === 'rec') this.cancel(); select(clamp(sel.l + d, 0, lines.length - 1), 0, true); },
+  render() {
+    const L = lines[sel.l], n = this.taps.length, rec = this.state === 'rec', rev = this.state === 'review', b = (t, f, c = '') => { const x = h('button', { textContent: t, className: c }); x.onclick = f; return x; };
+    const big = h('div', { className: 'big' }, ...L.words.map((w, i) => h('span', { textContent: w.text, className: rec ? (i < n ? 'done' : i === n ? 'next' : '') : 'done' })));
+    const cmp = h('div', { className: 'cmp' }), old = this.state === 'idle' ? this.times(L) : this.old, all = old.concat(this.taps), a = Math.min(...all) - 200, z = Math.max(...all) + 700;
+    const mk = (t, cls) => { const i = h('i', { className: cls }); i.style.left = (t - a) / (z - a) * 100 + '%'; if (!cls) i.style.top = '5px'; cmp.append(i); };
+    old.forEach(t => mk(t, '')); this.taps.forEach(t => mk(t, 'new'));
+    const l1 = h('b', { textContent: this.state === 'idle' ? 'Current word starts' : 'Before' }); l1.style.top = '4px'; cmp.append(l1); if (this.state !== 'idle') { const l2 = h('b', { textContent: 'Your taps' }); l2.style.top = '42px'; cmp.append(l2); }
+    stage.replaceChildren(h('div', { className: 'center' },
+      h('div', { className: 'btns' }, b('Previous line', () => this.go(-1)), h('span', { className: 'time', textContent: `Line ${sel.l + 1} of ${lines.length}` }), b('Next line', () => this.go(1))),
+      big, cmp,
+      h('div', { role: 'status', textContent: rec ? (n && n === L.words.length ? 'Tap once more when the line ends' : n ? 'Keep going…' : 'Get ready, tap on the first word') : rev ? 'Listen back, then keep it or try again.' : L.plain ? 'This line has no word timings, so one tap sets when it starts.' : 'Ready when you are.' }),
+      h('div', { className: 'btns' }, ...(rec ? [b('Tap (Space)', () => this.tap(), 'main'), b('Cancel', () => this.cancel())] : rev ? [b('Keep', () => this.keep(), 'main'), b('Play line', () => this.playLine()), b('Try again', () => this.start()), b('Cancel', () => this.cancel())] : [b('Re-tap this line', () => this.start(), 'main'), b('Play line', () => this.playLine())]))));
+  },
+  playLine() { playFrom(lines[sel.l].start - 200, lines[sel.l].end); },
+  tick(t) { if (this.state === 'rec' && (audio.ended || t > this.old[this.old.length - 1] + 6000)) this.cancel(); },
+  key(e) { if (e.key === ' ') { if (!e.repeat) this.tap(); } else if (e.key === 'Enter') { if (this.state !== 'rec') this.playLine(); } else if (e.key === 'Escape') this.cancel(); else if (e.key === 'ArrowUp') this.go(-1); else if (e.key === 'ArrowDown') this.go(1); else return false; return true; },
+};
+
+const T = {
+  id: 'table', name: 'Table', about: 'One row per word with its start and length. Changing a length moves the next word’s start.', keys: BASE, mount() {},
+  render() {
+    const y = stage.scrollTop, f = document.activeElement?.id, body = h('tbody'); this.rows = [];
+    lines.forEach((L, l) => {
+      const c = h('td', { colSpan: 5, textContent: `Line ${l + 1}` }); body.append(h('tr', { className: 'ln' }, c));
+      L.words.forEach((w, i) => {
+        const num = (id, v, set) => { const x = h('input', { id: `${id}-${l}-${i}`, value: v, inputMode: 'decimal' }); x.setAttribute('aria-label', `${id} of ${label(w)}`); x.onfocus = () => { sel = { l, w: i }; this.mark(); }; x.onchange = () => { const m = x.value.trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); if (m) edit(() => set((+(m[1] || 0) * 60 + +m[2]) * 1000)); else render(); }; return x; };
+        const play = h('button', { textContent: '▶', title: 'Hear this word' }); play.onclick = () => { select(l, i); hear(); };
+        const nb = h('div', { className: 'btns' }, ...[-50, -10, 10, 50].map(d => { const x = h('button', { textContent: (d > 0 ? '+' : '−') + Math.abs(d), title: `Move ${d} ms` }); x.onclick = () => { sel = { l, w: i }; nudge(d); }; return x; }));
+        const tr = h('tr', {}, h('td', {}, play), h('td', { textContent: label(w) }), h('td', {}, num('start', fmt(w.t), v => setT(l, i, v))), h('td', {}, L.plain ? '' : num('length', ((at(l, i + 1) - w.t) / 1000).toFixed(2), v => setT(l, i + 1, w.t + v))), h('td', {}, nb));
+        this.rows.push({ tr, l, i }); body.append(tr);
+      });
+    });
+    stage.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Word', 'Start', 'Length (s)', 'Move (ms)'].map(x => h('th', { textContent: x })))), body));
+    stage.scrollTop = y; if (f) $(f)?.focus({ preventScroll: true }); this.mark(); this.tick(now(), active(now()));
+  },
+  mark() { this.rows.forEach(r => r.tr.classList.toggle('sel', r.l === sel.l && r.i === sel.w)); },
+  reveal() { this.rows.find(r => r.l === sel.l && r.i === sel.w)?.tr.scrollIntoView({ block: 'nearest' }); },
+  tick(t, a) { this.rows.forEach(r => r.tr.classList.toggle('on', r.l === a.l && r.i === a.w)); },
+};
+
+const E = {
+  id: 'sheet', name: 'Lyric sheet', about: 'Click a word for a small panel, or drag the word itself left (earlier) or right (later).', keys: BASE, hideNow: true, mount() { this.open = true; },
+  render() {
+    const y = stage.scrollTop; this.ps = [];
+    const sheet = h('div', { className: 'sheet' }, ...lines.map((L, l) => { const ws = L.words.map((w, i) => { const s = h('span', { className: 'wd' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: w.text.trimEnd() }); s.onpointerdown = e => { this.open = true; drag(e, l, i, 5, moved => { if (!moved) seek(at(l, i)); }); }; return s; }); const p = h('p', {}, ...ws.flatMap((s, i) => /\s$/.test(L.words[i].text) ? [s, ' '] : [s])); this.ps.push({ p, ws }); return p; }));
+    stage.replaceChildren(sheet); stage.scrollTop = y;
+    const w = this.ps[sel.l].ws[Math.min(sel.w, lines[sel.l].words.length - 1)];
+    if (this.open && w) {
+      const b = (t, f) => { const x = h('button', { textContent: t }); x.onclick = f; return x; };
+      const pop = h('div', { className: 'pop' }, h('span', { className: 'time', textContent: `starts ${fmt(at(sel.l, sel.w))}, lasts ${((wordEnd(sel.l, sel.w) - at(sel.l, sel.w)) / 1000).toFixed(2)} s` }), b('−50', () => nudge(-50)), b('−10', () => nudge(-10)), b('+10', () => nudge(10)), b('+50', () => nudge(50)), b('Hear', hear), b('Start at playhead', () => edit(() => setT(sel.l, sel.w, now()))), b('Close', () => { this.open = false; render(); }));
+      stage.append(pop); const r = w.getBoundingClientRect(), s = stage.getBoundingClientRect();
+      pop.style.left = clamp(r.left - s.left + r.width / 2 - pop.offsetWidth / 2, 8, Math.max(8, stage.clientWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = r.bottom - s.top + stage.scrollTop + 8 + 'px';
+    }
+    this.tick(now(), active(now()));
+  },
+  reveal() { this.open = true; this.ps[sel.l].p.scrollIntoView({ block: 'nearest' }); },
+  tick(t, a) { this.ps.forEach((x, i) => { x.p.classList.toggle('on', i === a.l); x.ws.forEach((s, j) => s.classList.toggle('on', i === a.l && j === a.w)); }); if (!audio.paused && a.l !== this.last && a.l >= 0) { this.last = a.l; this.ps[a.l].p.scrollIntoView({ block: 'center' }); } },
+};
+
+const F = {
+  id: 'word', name: 'One word at a time', about: 'The start of one word sits in the middle, close up, and loops. Slide the sound until the word begins at the blue line, then go to the next.', span: 1400, mount() {},
+  keys: '<kbd>Enter</kbd> looks right, next word · <kbd>←</kbd> <kbd>→</kbd> move 10 ms (<kbd>Shift</kbd> 50) · <kbd>↑</kbd> <kbd>↓</kbd> previous or next word · <kbd>Space</kbd> loop on or off',
+  loop() { if (loop && !audio.paused) { loop = null; audio.pause(); } else { const t = at(sel.l, sel.w); playFrom(Math.max(0, t), Math.min(dur, t + 700), true); } },
+  next() { const looping = !!loop && !audio.paused; step(1); if (looping) this.restart(); },
+  restart() { const t = at(sel.l, sel.w); playFrom(t, Math.min(dur, t + 700), true); },
+  render() {
+    const t = at(sel.l, sel.w), L = lines[sel.l], a = t - this.span / 2, b = t + this.span / 2, W = Math.max(200, Math.min(868, stage.clientWidth - 32)) - 2;
+    const cv = h('canvas'); wave(cv, a, b, W, 208); this.ph = h('div', { className: 'ph' }); this.a = a;
+    const lens = h('div', { className: 'lens' }, cv, h('div', { className: 'mid' }), this.ph);
+    lines.forEach((M, l) => M.words.forEach((w, i) => { if (w.t < a || w.t > b) return; const s = h('span', { className: 'lab' + (l === sel.l && i === sel.w ? ' sel' : ''), textContent: label(w) }); s.style.left = (w.t - a) / this.span * 100 + '%'; if (!s.classList.contains('sel')) s.style.bottom = '38px'; lens.append(s); }));
+    lens.onpointerdown = e => { const was = !!loop && !audio.paused; drag(e, sel.l, sel.w, -this.span / W, () => { if (was) this.restart(); }); };
+    const flat = lines.flatMap((M, l) => M.words.map((_, i) => l + ',' + i)), B = (x, f, c = '') => { const e = h('button', { textContent: x, className: c }); e.onclick = f; return e; };
+    stage.replaceChildren(h('div', { className: 'center' },
+      h('div', { className: 'big' }, ...L.words.map((w, i) => h('span', { textContent: w.text, className: i === sel.w ? 'next' : '' }))), lens,
+      h('div', { className: 'time', textContent: `${fmt(t)}, word ${flat.indexOf(sel.l + ',' + sel.w) + 1} of ${flat.length}` }),
+      h('div', { className: 'btns' }, B('Previous', () => step(-1)), B('−50', () => this.mv(-50)), B('−10', () => this.mv(-10)), B('Loop', () => this.loop()), B('+10', () => this.mv(10)), B('+50', () => this.mv(50)), B('Looks right, next', () => this.next(), 'main'))));
+    this.tick(now());
+  },
+  mv(d) { const on = !!loop && !audio.paused; nudge(d); if (on) this.restart(); },
+  tick(t) { this.ph.style.left = (t - this.a) / this.span * 100 + '%'; },
+  key(e) { const k = e.key; if (k === ' ') this.loop(); else if (k === 'Enter') this.next(); else if (k === 'ArrowLeft') this.mv(e.shiftKey ? -50 : -10); else if (k === 'ArrowRight') this.mv(e.shiftKey ? 50 : 10); else return false; return true; },
+};
+
+const views = [A, B, C, T, E, F]; let cur = 0, snapN = 0;
+function D() { return views[cur]; }
+function render() { snapN++; D().render(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; tick(); }
+function show(i) {
+  if (C.state !== 'idle') C.cancel(); audio.pause(); loop = null; stopAt = null; cur = i; sel.w = Math.min(sel.w, lines[sel.l].words.length - 1);
+  stage.replaceChildren(); stage.scrollTop = 0; [...$('tabs').children].forEach((b, j) => b.setAttribute('aria-selected', j === i));
+  $('keys').innerHTML = D().keys; $('now').hidden = !!D().hideNow; about(); saveConfig();
+  D().mount(); render(); D().reveal?.();
+}
+let notice = '';
+const SAMPLE_NOTE = 'This is a sample song. Four words are timed wrong on purpose (불빛이, the first “one”, 聞こえる, until), so you have something to try. Open, paste or drop your own lyrics and audio to begin.';
+function about() {
+  $('hint').textContent = D().about; $('note').textContent = [notice || (isSample ? SAMPLE_NOTE : ''), isSample || ownAudio ? '' : 'No audio yet, so playback is silent: use “Open audio” to add the song.'].join(' ').trim();
+  $('opena').textContent = ownAudio ? '♪ ' + ownAudio : 'Open audio…'; $('noaudio').hidden = !ownAudio;
+}
+function fresh() { undo = []; redo = []; sel = { l: 0, w: 0 }; C.reset(); show(cur); }
+
+$('tabs').append(...views.map((d, i) => { const b = h('button', { textContent: d.name, id: 'tab' + i }); b.setAttribute('role', 'tab'); b.onclick = () => show(i); return b; }));
+$('play').onclick = toggle; $('hear').onclick = hear; $('speed').onchange = () => { audio.playbackRate = audio.defaultPlaybackRate = +$('speed').value; saveConfig(); };
+$('undo').onclick = () => history(undo, redo); $('redo').onclick = () => history(redo, undo);
+const mayReplace = () => !dirty || isSample || confirm('Replace the lyrics in the editor? Your edits to them have not been copied or downloaded.');
+$('reset').onclick = () => { if (!mayReplace()) return; notice = ''; audioJob++; try { localStorage.removeItem('editor'); } catch (e) {} AudioStore.clear(); sample(); fresh(); };
+const saved = () => { if (C.state !== 'idle') C.cancel(); dirty = false; saveLyrics(); return LrcEdit.save(doc); };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(saved()); $('copy').textContent = 'Copied'; } catch (e) { $('copy').textContent = 'Copy blocked'; dirty = true; saveLyrics(); } setTimeout(() => { $('copy').textContent = 'Copy LRC'; }, 1200); };
+$('save').onclick = () => { const a = h('a', { href: URL.createObjectURL(new Blob([saved()], { type: 'text/plain;charset=utf-8' })), download: (name || 'lyrics') + '.lrc' }); a.click(); URL.revokeObjectURL(a.href); };
+$('openl').onclick = () => $('fl').click(); $('opena').onclick = () => $('fa').click();
+
+/* Returns whether the lyrics were loaded. */
+function openLyrics(t, from = '', wasDirty = false) {
+  let d, notes = [];
+  try {
+    if (Lyricsfile.detect(t)) { const r = Lyricsfile.toLrc(t); t = r.lrc; notes = ['Converted Lyricsfile to LRC', ...r.notes]; }
+    d = LrcEdit.open(t); if (!d.lines.length) throw new Error('No timestamped lines found in those lyrics.');
+  } catch (e) { notice = e.message; about(); return false; }
+  if (!mayReplace()) return false;
+  if (C.state !== 'idle') C.cancel();
+  setDoc(d); isSample = false; dirty = wasDirty; name = from.replace(/\.[^.]*$/, ''); saveLyrics();
+  if (lines.every(L => L.plain)) notes.push('These lyrics have no word timings, so each line moves as a whole');
+  if (!ownAudio) silence();
+  notice = notes.length ? notes.join('; ') + '.' : '';
+  fresh(); return true;
+}
+let audioJob = 0; // only the newest request to open audio counts
+async function openAudio(file, label, remembered) {
+  const job = ++audioJob; audio.pause(); const old = notice; notice = 'Reading audio…'; about();
+  try {
+    const buf = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await file.arrayBuffer());
+    if (job !== audioJob) return;
+    setPeaks(buf.getChannelData(0), buf.sampleRate); dur = buf.duration * 1000; setSrc(file); ownAudio = label;
+    notice = isSample ? 'Your audio is loaded. Now open the matching lyrics.' : remembered ? (old + ' Loaded the audio from last time.').trim() : '';
+  } catch (e) { if (job !== audioJob) return; notice = remembered ? old : 'That audio file could not be read.'; show(cur); return; }
+  show(cur);
+  if (!remembered && !await AudioStore.save(file) && job === audioJob) { notice = 'Your audio is loaded, but this browser could not keep it for next time.'; about(); }
+}
+$('noaudio').onclick = () => { audioJob++; AudioStore.clear(); ownAudio = false; notice = ''; if (isSample) { sample(); fresh(); } else { silence(); show(cur); } };
+function openFile(f) {
+  if (!f) return;
+  if (/^(audio|video)\//.test(f.type) || /\.(flac|mp3|m4a|aac|ogg|opus|wav|webm|mp4)$/i.test(f.name)) return openAudio(f, f.name);
+  return f.text().then(t => openLyrics(t, f.name));
+}
+for (const id of ['fl', 'fa']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) id === 'fa' ? openAudio(f, f.name) : f.text().then(t => openLyrics(t, f.name)); };
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+addEventListener('drop', async e => { e.preventDefault(); document.body.classList.remove('drop'); for (const f of [...e.dataTransfer.files]) await openFile(f); });
+addEventListener('paste', e => { if (e.target.tagName !== 'INPUT') openLyrics(e.clipboardData.getData('text')); });
+addEventListener('keydown', e => {
+  const k = e.key, typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range';
+  if ((e.ctrlKey || e.metaKey) && !typing) { if (k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? history(redo, undo) : history(undo, redo); } else if (k.toLowerCase() === 'y') { e.preventDefault(); history(redo, undo); } return; }
+  if (typing || e.altKey) return;
+  if (e.target.tagName === 'BUTTON' && (k === ' ' || k === 'Enter')) e.target.blur();
+  if (D().key) { if (D().key(e)) return e.preventDefault(); if (D() === C) return; }
+  if (k === ' ') toggle(); else if (k === 'Enter') hear(); else if (k === 'ArrowLeft') nudge(e.shiftKey ? -50 : -10); else if (k === 'ArrowRight') nudge(e.shiftKey ? 50 : 10); else if (k === 'ArrowUp') step(-1); else if (k === 'ArrowDown') step(1); else return;
+  e.preventDefault();
+});
+addEventListener('resize', () => render());
+
+/* ---------- start: lyrics sent from another page, else the last ones, else the sample ---------- */
+cur = loadConfig(); sample(); show(cur);
+try { const s = JSON.parse(localStorage.getItem('editor')); if (s) openLyrics(s.text, s.name + '.lrc', s.dirty); } catch (e) {}
+try { const t = sessionStorage.getItem('editor-open'); sessionStorage.removeItem('editor-open'); if (t) openLyrics(t); } catch (e) {}
+AudioStore.load().then(a => { if (a && !audioJob) openAudio(a.file, a.name, true); });
+}
+</script>
+</body>
+</html>

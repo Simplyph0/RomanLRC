@@ -46,6 +46,7 @@
   <label><input type="checkbox" id="cap"> Capitalize lines</label>
   <label><input type="checkbox" id="both"> Interleave original</label>
   <a href="sync.html" style="color:var(--acc);font-size:13px">Sync tester →</a>
+  <a href="editor.html" style="color:var(--acc);font-size:13px">Word timing editor →</a>
   <button id="open">Open .lrc or Lyricsfile…</button>
   <input type="file" id="file" accept=".lrc,.txt,.yaml,.yml,text/plain" hidden>
   <span id="note" role="status" style="color:var(--mut);font-size:12px"></span>
@@ -57,7 +58,7 @@
 </details>
 <main>
   <section>
-    <div class="bar"><span>Original</span><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
+    <div class="bar"><span>Original</span><button id="edit" title="Open these lyrics in the word timing editor">Edit word timing</button><button id="saveorig" title="Download this pane as .lrc, without romanizing">Download</button><button id="clear">Clear</button></div>
     <textarea id="in" spellcheck="false" placeholder="Paste LRC or Lyricsfile (YAML) lyrics here, or drop a file…"></textarea>
   </section>
   <section>
@@ -149,6 +150,7 @@ function download(text, name) {
   a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
 $('save').onclick = () => download(out.textContent, 'romanized.lrc');
+$('edit').onclick = () => { try { sessionStorage.setItem('editor-open', inp.value); } catch (e) {} location.href = 'editor.html'; };
 $('saveorig').onclick = () => download(inp.value, 'lyrics.lrc');
 
 inp.value = `[ti:Sample]
