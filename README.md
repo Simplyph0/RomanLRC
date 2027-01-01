@@ -41,7 +41,7 @@ The converter is `romanize.js`, the Lyricsfile, TTML and square-bracket readers 
 
 - Han-only lines are ambiguous between Chinese and Japanese. *Auto* treats them as Japanese if the file contains any kana; use the dropdown to force one.
 - Chinese polyphonic characters are chosen by pinyin-pro's heuristics and can be wrong in lyrics.
-- Japanese readings come from the dictionary and can be wrong for names and unusual kanji readings.
+- Japanese readings come from the dictionary, with corrections for common lyric words (一人 → *hitori*, 失くした → *nakushita*), and can still be wrong for names and unusual readings. Some words have two (昨夜: *sakuya* or *yuube*); use *Fix readings* for those.
 - Korean romanization does not model every sound change (e.g. nasalization, tensification).
 
 ## License

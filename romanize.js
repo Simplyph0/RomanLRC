@@ -76,25 +76,88 @@ function kanjiReading(tokenizer, c) {
   return null;
 }
 
-/* Tokens that belong to the word before them: auxiliaries (nai, tai, masu), verb suffixes (reru), te/de and てる (kikoeteru).
-   です/だ/じゃ stay separate ("sei desu"); the dictionary's separate verbs like いる/しまう stay separate too. */
-const joins = t => t.pos === '助動詞' ? !['だ', 'です', 'じゃ'].includes(t.basic_form)
-  : t.pos === '助詞' ? t.pos_detail_1 === '接続助詞' && ['て', 'で'].includes(t.surface_form)
-  : t.pos === '動詞' && (t.pos_detail_1 === '接尾' || t.pos_detail_1 === '非自立' && ['てる', 'でる'].includes(t.basic_form));
+/* Readings the dictionary gets wrong or doesn't know. SAME swaps in an equal-length spelling it reads well (so timings still line up);
+   WORDS are matched against whole dictionary tokens, so 一人 is fixed but not 十一人 or 一人前. */
+const SAME = { '失く': '亡く', '逢': '会', '貴女': '貴方' };
+const reSame = new RegExp(Object.keys(SAME).join('|'), 'g');
+const WORDS = { '一人': 'ヒトリ', '二人': 'フタリ', '二十歳': 'ハタチ', '一歩': 'イッポ', '一回': 'イッカイ', '一杯': 'イッパイ', '一本': 'イッポン',
+  '明後日': 'アサッテ', '身体': 'カラダ', '身体中': 'カラダジュウ', '鬱': 'ウツ', '相変らず': 'アイカワラズ', '明々': 'アカアカ' };
+
+/* Dictionary tokens with the readings above and the ones that depend on the words around them corrected. */
+function readTokens(tokenizer, text) {
+  const ts = tokenizer.tokenize(text), out = [], read = (t, kana) => ({ ...t, reading: kana, pronunciation: kana });
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i], prev = ts[i - 1] || {}, next = ts[i + 1] || {}, s = t.surface_form;
+    let hit = 0, all = '';
+    for (let j = i; j < ts.length && j < i + 4; j++) if (Object.hasOwn(WORDS, all += ts[j].surface_form)) hit = j + 1;
+    if (hit) {
+      const w = ts.slice(i, hit).map(x => x.surface_form).join(''), after = ts[hit] || {};
+      if (!(/^[一二]/.test(w) && prev.pos_detail_1 === '数') && !(w === '身体' && after.pos === '名詞' && after.pos_detail_1 !== '非自立')) { // 身体検査 is shintai
+        out.push(read({ surface_form: w, pos: '名詞', pos_detail_1: '一般' }, WORDS[w])); i = hit - 1; continue;
+      }
+    }
+    if (s === '愛' && /^おし/.test(next.surface_form) && next.pos === '形容詞') { // 愛おしい
+      out.push({ ...read(next, 'イト' + next.reading), surface_form: s + next.surface_form }); i++; continue;
+    }
+    if (/^(と|って)いう$/.test(s)) { // one token in the dictionary, two words: to iu
+      const q = s.slice(0, -2);
+      out.push({ ...read(t, q === 'と' ? 'ト' : 'ッテ'), surface_form: q }, { ...read(t, 'イウ'), surface_form: 'いう', pos: '動詞', pos_detail_1: '自立' }); continue;
+    }
+    // 行って is itte; okonatte needs an object (儀式を行って)
+    if (s === '行っ' && t.basic_form === '行う' && prev.surface_form !== 'を') { out.push(read(t, 'イッ')); continue; }
+    if (t.basic_form === '抱く' && /^イダ/.test(t.reading)) { out.push(read(t, t.reading.slice(1))); continue; }
+    // 君の側に, 傍で: soba; こちら側 stays gawa
+    if ((s === '側' || s === '傍') && /^[にで]/.test(next.surface_form) && prev.pos !== '名詞') { out.push(read(t, 'ソバ')); continue; }
+    // 飛び出そう "let's leap out" is tobidasou; the dictionary may pick tobide + sou "looks about to", which needs な/だ/に after it or が before
+    if (/出$/.test(s) && /出る$/.test(t.basic_form) && next.surface_form === 'そう' && next.pos_detail_1 === '接尾') {
+      const two = s === '出' && prev.pos === '動詞' && prev.conjugated_form === '連用形', stem = two ? prev.surface_form : s.slice(0, -1);
+      const subject = (ts[i - (two ? 2 : 1)] || {}).surface_form, after = ts[i + 2] || {};
+      if (stem && !/^(溢れ|あふれ|零れ|こぼれ|流れ|滲み|にじみ)$/.test(stem) && subject !== 'が' && !/^(な|だ|に|で)/.test(after.surface_form)) {
+        out.push({ ...read(t, t.reading.replace(/デ$/, 'ダ')), ...(two && { pos_detail_1: '非自立' }) }); continue;
+      }
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+/* Does token `t` belong to the word before it? `p` and `pp` are the tokens before it.
+   です/だ/じゃ stay separate ("sei desu"), and so do helper verbs after te (shite iru, natte kuru), except the spoken -teku (kieteku). */
+const POLITE = ['くださる', '下さる', 'いただく', '頂く', 'いたす', '致す', 'なさる', '申す'];
+function joins(t, p, pp) {
+  const s = t.surface_form, d = t.pos_detail_1, inflected = ['動詞', '形容詞', '助動詞'].includes(p.pos);
+  const stem = p.pos === '動詞' && /^連用(形|タ接続)$/.test(p.conjugated_form), te = p.pos === '助詞' && p.pos_detail_1 === '接続助詞' && /^[てで]$/.test(p.surface_form);
+  switch (t.pos) {
+    case '助動詞': return !['だ', 'です', 'じゃ'].includes(t.basic_form) || t.conjugated_type === '特殊・タ'; // 呼んだ: a past tense, not "is"
+    case '助詞':
+      if (d === '接続助詞') return s === 'て' || s === 'で' || inflected && ['ば', 'ちゃ', 'じゃ'].includes(s);
+      return inflected && (d === '並立助詞' && /^[ただ]り$/.test(s) || d === '終助詞' && s === 'で' && p.basic_form === 'ない'); // naitari, ikanaide
+    case '動詞':
+      return d === '接尾' || d === '非自立' && (['てる', 'でる'].includes(t.basic_form) || te && t.basic_form === 'く' || stem && !POLITE.includes(t.basic_form));
+    case '形容詞':
+      return d === '接尾' || d === '非自立' && stem || te && pp.pos === '動詞' && t.basic_form === 'ない'; // otonappoi, wakariyasui, shitenai
+    case '名詞':
+      if (d === '非自立') return s === 'ん' && p.pos !== '記号'; // nan desho, surun da
+      return d === '接尾' && (t.pos_detail_2 === '助動詞語幹' && p.pos !== '記号' || p.pos === '形容詞' && ['さ', 'み', 'げ'].includes(s)
+        || ['たち', '達'].includes(s) || t.pos_detail_2 === '助数詞' && p.pos_detail_1 === '数' && reHan.test(p.surface_form)); // kowaresou, yowasa, ichido
+  }
+  return false;
+}
 const plain = t => t && t.surface_form.trim() && !/[぀-ヿ㐀-鿿豈-﫿]/.test(t.surface_form);
 
 function japanese(tokenizer, text, map) {
   const words = [], refs = []; // refs: [word, kana offset] of each non-space input character
-  let prev = null, glue = false, seen = '';
-  for (const t of tokenizer.tokenize(text)) {
+  text = text.replace(reSame, s => SAME[s]);
+  let prev = null, before = null, glue = false, seen = '';
+  for (const t of readTokens(tokenizer, text)) {
     const p = t.pronunciation !== '*' && t.pronunciation, r = t.reading !== '*' && t.reading;
     // pronunciation gives は=wa but writes long vowels as ー; when that is the only difference prefer the reading (daijoubu, not daijoobu)
-    const k = p && r && p.length === r.length && [...p].every((c, i) => c === r[i] || (c === 'ー' && 'ウオイ'.includes(r[i]))) ? r : p || r
+    const k = p && r && p.length === r.length && [...p].every((c, i) => c === r[i] || (c === 'ー' && 'ウオイ'.includes(r[i])) || c === 'ユ' && r.slice(i, i + 2) === 'イウ') ? r : p || r
       || (t.surface_form.length === 1 && reHan.test(t.surface_form) ? kanjiReading(tokenizer, t.surface_form) : null);
     const kana = k || t.surface_form; // unknown words have no reading: still convert bare kana
     // join in kana, so a trailing っ doubles the next consonant (あっ+て -> atte); a leading っ or lone ー also sticks to its neighbours,
     // and adjacent non-Japanese tokens (*** + QLO) get no space between them
-    const attach = joins(t) || t.surface_form === 'ー' || t.pos === '動詞' && /^[っッ]/.test(kana) || (glue && t.pos !== '記号') || plain(t) && plain(prev);
+    const attach = joins(t, prev || {}, before || {}) || t.surface_form === 'ー' || t.pos === '動詞' && /^[っッ]/.test(kana) || (glue && t.pos !== '記号') || plain(t) && plain(prev);
     if (words.length && attach) words[words.length - 1] += kana; else words.push(kana);
     if (map) {
       const w = words.length - 1, base = words[w].length - kana.length, at = alignKana(t.surface_form, kana);
@@ -102,7 +165,7 @@ function japanese(tokenizer, text, map) {
       seen += t.surface_form;
     }
     glue = /[っッ]$/.test(kana) && t.pos !== '感動詞' || t.surface_form === 'ー'; // あっ (interjection) must not double the next word
-    prev = t;
+    before = prev; prev = t;
   }
   const ats = [], roma = words.map((w, i) => kana2romaji(w, ats[i] = []));
   if (map && seen === text) {
@@ -110,7 +173,7 @@ function japanese(tokenizer, text, map) {
     roma.forEach((r, i) => starts.push(starts[i] + bare(r).length));
     refs.forEach(([w, k], n) => { const o = ats[w][k]; if (o !== undefined) map[n] = starts[w] + bare(roma[w].slice(0, o)).length; });
   }
-  return roma.join(' ').replace(/ +([,.!?;:、。！？)\]」』])/g, '$1').replace(/([(\[「『]) +/g, '$1').replace(/ {2,}/g, ' ').trim();
+  return roma.join(' ').replace(/ *\u3000 */g, ' ').replace(/ +([,.!?;:、。！？；：)）\]」』])/g, '$1').replace(/([(（\[「『]) +/g, '$1').replace(/ {2,}/g, ' ').trim();
 }
 
 /* ---------- Korean (Revised Romanization, with basic liaison + final sounds) ---------- */
@@ -226,6 +289,11 @@ function joinWordTimes(out, stamps, total, maps, syllable) {
   return res + out.slice(last);
 }
 
+/* Many players skip a space that sits alone between two tags, which joins the words: kanjiru<1> <2>ICONIC shows as kanjiruICONIC.
+   So between two words write the space first and then one tag, the next word's start: kanjiru <2>ICONIC. A short pause between them is not kept. */
+const tidyTimes = s => s.replace(/(\S)((?:\s*<\d+:\d+(?:[.:]\d+)?>)+\s*)(?=[^\s<])/g, (m, c, gap, at) =>
+  at === 0 && c === '<' ? m : c + (/\s/.test(gap) ? ' ' : '') + gap.match(reWordTime).pop());
+
 /* opts = { han: 'auto'|'zh'|'ja', tone: 'symbol'|'num'|'none', ts, cap, both,
             word: 'word'|'syllable'|'off' (where to keep <mm:ss.xx> tags; ts: false drops them too) }
    returns { text, missing: Set<'tokenizer'|'pinyin'> } */
@@ -256,6 +324,7 @@ function convert(text, opts, deps) {
     if (opts.cap && r) r = r.replace(/[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/, c => c.toUpperCase());
     const same = r === body;
     if (maps && !failed) r = joinWordTimes(r, stamps, total, maps, opts.word === 'syllable');
+    if (maps) r = tidyTimes(r);
     const rom = (opts.ts !== false ? tags : '') + r;
     if (opts.both && body.trim() && !same) lines.push(line, rom, '');
     else lines.push(rom);
@@ -263,5 +332,5 @@ function convert(text, opts, deps) {
   return { text: lines.join('\n'), missing };
 }
 
-return { kana2romaji, korean, japanese, convert };
+return { kana2romaji, korean, japanese, convert, tidyTimes };
 });

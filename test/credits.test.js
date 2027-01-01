@@ -30,3 +30,11 @@ test('untimed lines stay, and a file with only credits is left alone', () => {
   const b = '[00:00.00]作曲 : A\n[00:01.00]编曲 : B'; assert.equal(strip(b).text, b);
   assert.equal(strip('').text, '');
 });
+test('an unfamiliar role does not hide the credits after it', () => {
+  assert.equal(strip('[00:02.52]日文词：Natsumi\n[00:04.13]曲：KENZIE\n[00:08.36]编曲：KENZIE\n[00:16.92]How you feeling').text, '[00:16.92]How you feeling');
+  assert.equal(strip('[00:02.52]Something new: A\n[00:04.13]曲：B\n[00:16.92]hello').text, '[00:16.92]hello');
+  for (const c of ['韩文词：A', '日语歌词：A', 'Vocals Directed by: A']) assert.equal(strip(`[00:01.00]${c}\n[00:09.00]hello`).text, '[00:09.00]hello', c);
+});
+test('a line with a colon after the last credit is sung', () => {
+  assert.equal(strip('[00:01.00]曲：A\n[00:09.00]Girl: hello\n[00:10.00]bye').text, '[00:09.00]Girl: hello\n[00:10.00]bye');
+});
