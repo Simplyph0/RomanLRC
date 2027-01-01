@@ -21,8 +21,8 @@ test('a first word that starts after its line', () => {
 });
 test('spaces timed on their own, leading spaces and pauses', () => {
   const r = W.toLrc('[00:01.00]Girl[00:01.10] [00:01.50]Front[00:01.60] - [00:01.70]  x[00:02.00] [00:02.10]');
-  assert.equal(r.lrc, '[00:01.00]<00:01.00>Girl <00:01.50>Front <00:01.60>- <00:01.70>x<00:02.00>');
-  assert.match(r.notes.join(), /pauses/);
+  assert.equal(r.lrc, '[00:01.00]<00:01.00>Girl <00:01.10><00:01.50>Front <00:01.60>- <00:01.70>x<00:02.00>');
+  assert.deepEqual(r.notes, []);
   assert.deepEqual(W.toLrc('[00:01.00]a [00:01.50]b[00:02.00]').notes, []);
 });
 test('single-word lines are converted too; other lines and line breaks stay', () => {

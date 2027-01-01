@@ -201,7 +201,7 @@ function toLrc(text) {
   if (dur) head.push(`[length:${LrcSync.fmt(dur).split('.')[0]}]`);
   if (meta.offset_ms && +meta.offset_ms) notes.push('offset_ms was ignored: the format does not define its direction yet');
 
-  let gaps = false, differs = 0;
+  let differs = 0;
   const rows = list(doc.lines, 'lines').map((l, i) => {
     const where = `Lyric line ${i + 1}`;
     if (!isMap(l)) throw new Error(`${where} is not valid.`);
@@ -214,14 +214,13 @@ function toLrc(text) {
     const stamp = `[${LrcSync.fmt(start)}]`;
     if (!words.length) return { start, out: stamp + oneLine(l.text).trim() };
     if (words.map(w => w.text).join('').trim() !== oneLine(l.text).trim()) differs++;
-    if (words.some((w, j) => j + 1 < words.length && w.end !== null && w.end < words[j + 1].start)) gaps = true;
     const last = words[words.length - 1], stop = last.end !== null ? last.end : end;
-    const body = words.map(w => `<${LrcSync.fmt(w.start)}>${w.text}`).join('').trimEnd();
+    const pause = (w, j) => j + 1 < words.length && w.end !== null && w.end >= w.start && w.end < words[j + 1].start;
+    const body = words.map((w, j) => `<${LrcSync.fmt(w.start)}>${w.text}` + (pause(w, j) ? `<${LrcSync.fmt(w.end)}>` : '')).join('').trimEnd();
     return { start, out: stamp + body + (stop !== null && stop >= last.start ? `<${LrcSync.fmt(stop)}>` : '') };
   }).sort((a, b) => a.start - b.start);
 
   if (differs) notes.push(`${differs} line(s) have words that don't match the line text; the words were used`);
-  if (gaps) notes.push('pauses between words were dropped (each word runs until the next)');
   let body = rows.map(r => r.out);
   if (!rows.length) {
     if (typeof doc.plain === 'string' && doc.plain.trim()) { body = doc.plain.trimEnd().split('\n'); notes.push('this file has no timings, only plain lyrics'); }

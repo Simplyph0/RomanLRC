@@ -290,9 +290,10 @@ function joinWordTimes(out, stamps, total, maps, syllable) {
 }
 
 /* Many players skip a space that sits alone between two tags, which joins the words: kanjiru<1> <2>ICONIC shows as kanjiruICONIC.
-   So between two words write the space first and then one tag, the next word's start: kanjiru <2>ICONIC. A short pause between them is not kept. */
+   So between two words write the space first and then the tags: kanjiru <1><2>ICONIC. Keeping both keeps the pause: 1 is when the first word ends.
+   A repeated time is written once. */
 const tidyTimes = s => s.replace(/(\S)((?:\s*<\d+:\d+(?:[.:]\d+)?>)+\s*)(?=[^\s<])/g, (m, c, gap, at) =>
-  at === 0 && c === '<' ? m : c + (/\s/.test(gap) ? ' ' : '') + gap.match(reWordTime).pop());
+  at === 0 && c === '<' ? m : c + (/\s/.test(gap) ? ' ' : '') + [...new Set(gap.match(reWordTime))].join(''));
 
 /* opts = { han: 'auto'|'zh'|'ja', tone: 'symbol'|'num'|'none', ts, cap, both,
             word: 'word'|'syllable'|'off' (where to keep <mm:ss.xx> tags; ts: false drops them too) }

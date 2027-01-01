@@ -43,7 +43,7 @@ test('Chinese and Korean', async () => {
 });
 test('tags surrounded by spaces, and end tags, stay on the right side of the word', async () => {
   assert.equal(await run('[00:01.00] <00:01.00> hello <00:01.50> world <00:02.00>'), '[00:01.00]<00:01.00>hello <00:01.50>world<00:02.00>');
-  assert.equal(await run('<00:01.00>hello<00:01.40> <00:01.50>world'), '<00:01.00>hello <00:01.50>world');
+  assert.equal(await run('<00:01.00>hello<00:01.40> <00:01.50>world'), '<00:01.00>hello <00:01.40><00:01.50>world');
 });
 test('off and no-timestamps remove word tags; line-synced input never gains any', async () => {
   const src = '[00:01.00]<00:01.00>君<00:01.50>の';
@@ -103,16 +103,16 @@ test('real dictionary: readings it gets wrong', () => each([
 ]));
 test('real dictionary: corrected words keep their timings', async () => {
   const t = '[00:56.903]<00:56.903>飛<00:57.153>び<00:57.353>出<00:57.666>そ<00:57.924>う<00:58.182> <00:58.440>失<00:58.982>く<00:59.186>し<00:59.643>た<01:00.898>';
-  assert.equal(await run(t, {}), '[00:56.903]<00:56.903>tobidasou <00:58.440>nakushita<01:00.898>');
-  assert.equal(await run(t, syl), '[00:56.903]<00:56.903>to<00:57.153>bi<00:57.353>da<00:57.666>so<00:57.924>u <00:58.440>na<00:58.982>ku<00:59.186>shi<00:59.643>ta<01:00.898>');
+  assert.equal(await run(t, {}), '[00:56.903]<00:56.903>tobidasou <00:58.182><00:58.440>nakushita<01:00.898>');
+  assert.equal(await run(t, syl), '[00:56.903]<00:56.903>to<00:57.153>bi<00:57.353>da<00:57.666>so<00:57.924>u <00:58.182><00:58.440>na<00:58.982>ku<00:59.186>shi<00:59.643>ta<01:00.898>');
 });
 test('words never stick together in a player that skips spaces between tags', async () => {
   const src = ['[01:04.891]<01:04.891>感<01:05.160>じ<01:05.388>る<01:05.738> <01:05.738>ICONIC <01:06.924>HEART<01:07.427>',
     '[00:25.021]<00:25.021>間<00:25.204>違<00:25.534><00:25.535>っ<00:25.641>て<00:25.931>オ<00:26.093><00:26.094>ッ<00:26.256>ケ<00:26.336>ー<00:26.416> <00:26.496>Really <00:26.821>really<00:27.267>',
     '[00:20.045]<00:20.045>사랑해<00:21.120> <00:21.120>Up <00:21.311>high<00:21.601>', '[00:01.000]<00:01.000>Boom<00:01.100> <00:01.200>boom<00:01.300>'].join('\n');
   assert.equal(await run(src), ['[01:04.891]<01:04.891>kanjiru <01:05.738>ICONIC <01:06.924>HEART<01:07.427>',
-    '[00:25.021]<00:25.021>machigatte <00:25.931>okkee <00:26.496>Really <00:26.821>really<00:27.267>',
-    '[00:20.045]<00:20.045>saranghae <00:21.120>Up <00:21.311>high<00:21.601>', '[00:01.000]<00:01.000>Boom <00:01.200>boom<00:01.300>'].join('\n'));
+    '[00:25.021]<00:25.021>machigatte <00:25.931>okkee <00:26.416><00:26.496>Really <00:26.821>really<00:27.267>',
+    '[00:20.045]<00:20.045>saranghae <00:21.120>Up <00:21.311>high<00:21.601>', '[00:01.000]<00:01.000>Boom <00:01.100><00:01.200>boom<00:01.300>'].join('\n'));
   for (const word of ['word', 'syllable']) for (const l of require('../lrcsync.js').parse(await run(src, { word })))
     assert.equal(l.words.map(w => w.text).join('').trim(), l.text);
 });

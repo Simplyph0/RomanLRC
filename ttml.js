@@ -76,7 +76,7 @@ function toLrc(text) {
   const marked = ps.some(p => find(p, 'span').some((s, _, all) => s.attr.begin !== undefined && !s.kids.some(k => k.name) && /\S\s+$|^\s+\S/.test(textOf(s)))
     || [p, ...find(p, 'span')].some(el => el.kids.some(k => typeof k === 'string' && /^[^\S\n\r]+$/.test(k))));
 
-  let leftOut = false, gaps = false, apart = 0;
+  let leftOut = false, apart = 0;
   /* Timed words of a line; background vocals go to their own groups in `bg`. */
   function collect(el, words, bg) {
     const add = s => { if (words.length) words[words.length - 1].text += s; else words.lead = (words.lead || '') + s; };
@@ -133,8 +133,8 @@ function toLrc(text) {
     }
     for (const g of groups) {
       const main = g === words, last = g[g.length - 1], start = main && t.start !== null ? Math.min(t.start, g[0].start) : g[0].start;
-      if (g.some((w, i) => g[i + 1] && w.end !== null && w.end < g[i + 1].start - 9)) gaps = true;
-      const line = squash(g.map(w => `<${LrcSync.fmt(w.start)}>${w.text}`).join('')).trimEnd();
+      const pause = (w, i) => g[i + 1] && w.end !== null && w.end >= w.start && w.end < g[i + 1].start - 9;
+      const line = squash(g.map((w, i) => `<${LrcSync.fmt(w.start)}>${w.text}` + (pause(w, i) ? `<${LrcSync.fmt(w.end)}>` : '')).join('')).trimEnd();
       rows.push({ start, out: `[${LrcSync.fmt(start)}]${line}` + (last.end !== null && last.end >= last.start ? `<${LrcSync.fmt(last.end)}>` : '') });
     }
   }
@@ -143,7 +143,6 @@ function toLrc(text) {
   else notes.push(untimed === rows.length ? 'this file has no timings, only plain lyrics' : `${untimed} line(s) have no timing`);
   if (leftOut) notes.push('translations and romanizations in the file were left out');
   if (apart) notes.push(`${apart} background vocal(s) sung over the main line were put on their own line`);
-  if (gaps) notes.push('pauses between words were dropped (each word runs until the next)');
   return { lrc: head.concat(rows.map(r => r.out)).join('\n') + '\n', notes };
 }
 

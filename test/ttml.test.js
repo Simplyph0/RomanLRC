@@ -31,10 +31,10 @@ test('translations and romanizations are left out with a note', () => {
 test('background vocals join the line where they fit, else get their own line', () => {
   const bg = (a, b) => `<span ttm:role="x-bg" begin="${a}" end="${b}">${s(a, b, '(ooh)')}<span ttm:role="x-translation">x</span></span>`;
   const main = `${s(1, 2, 'one')} ${s(4, 5, 'two')}`;
-  assert.equal(lrc(`<p begin="1" end="6">${main}${bg(5, 6)}</p>`), '[00:01.00]<00:01.00>one <00:04.00>two <00:05.00>(ooh)<00:06.00>\n');
-  assert.equal(lrc(`<p begin="1" end="6">${main}${bg(2, 3)}</p>`), '[00:01.00]<00:01.00>one <00:02.00>(ooh) <00:04.00>two<00:05.00>\n');
+  assert.equal(lrc(`<p begin="1" end="6">${main}${bg(5, 6)}</p>`), '[00:01.00]<00:01.00>one <00:02.00><00:04.00>two <00:05.00>(ooh)<00:06.00>\n');
+  assert.equal(lrc(`<p begin="1" end="6">${main}${bg(2, 3)}</p>`), '[00:01.00]<00:01.00>one <00:02.00>(ooh) <00:03.00><00:04.00>two<00:05.00>\n');
   const r = T.toLrc(doc(`<p begin="1" end="6">${main}${bg(4.5, 6)}</p>`));
-  assert.equal(r.lrc, '[00:01.00]<00:01.00>one <00:04.00>two<00:05.00>\n[00:04.50]<00:04.50>(ooh)<00:06.00>\n');
+  assert.equal(r.lrc, '[00:01.00]<00:01.00>one <00:02.00><00:04.00>two<00:05.00>\n[00:04.50]<00:04.50>(ooh)<00:06.00>\n');
   assert.match(r.notes.join(), /own line/);
 });
 test('indented files: line breaks are layout only if spaces are marked another way', () => {

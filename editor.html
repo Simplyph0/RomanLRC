@@ -41,6 +41,9 @@
   .grab { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; touch-action: none; z-index: 3; }
   .grab::after { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--acc); }
   .grab:hover::after, .grab.sel::after { left: 5px; width: 4px; }
+  .grab.end { top: 50%; width: 12px; margin-left: -12px; }
+  .grab.end::after { left: 10px; background: var(--fg); }
+  .grab.end:hover::after, .grab.end.sel::after { left: 9px; width: 3px; }
   .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); pointer-events: none; z-index: 4; }
   /* A */
   #a-scroll { height: 100%; overflow-x: auto; overflow-y: hidden; position: relative; }
@@ -69,6 +72,7 @@
   .cmp b { position: absolute; right: 6px; font: 12px system-ui; color: var(--mut); background: var(--bg); padding: 0 3px; z-index: 1; }
   .lens { position: relative; cursor: ew-resize; touch-action: none; border: 1px solid var(--bd); border-radius: 8px; overflow: hidden; background: var(--bg); height: 210px; }
   .lens .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--acc); }
+  .lens .stop { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--fg); }
   .lens .lab { position: absolute; bottom: 8px; padding-left: 7px; white-space: nowrap; color: var(--fg); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg), 0 0 2px var(--bg); border-left: 1px dashed var(--fg); }
   .lens .lab.sel { color: var(--acc); font-weight: 600; border: 0; font-size: 18px; }
   /* D */
@@ -188,6 +192,13 @@ function saveLyrics() { if (!isSample) try { localStorage.setItem('editor', JSON
 const at = (l, w) => LrcEdit.at(doc, l, w);
 const setT = (l, w, t) => LrcEdit.setT(doc, l, w, t, Math.max(dur, lines[l].end));
 const edges = L => L.words.length + (L.plain ? 0 : 1); // a line without word tags has no end in the file
+const endOf = (l, w) => LrcEdit.endOf(doc, l, w);
+const setEnd = (l, w, t) => LrcEdit.setEnd(doc, l, w, t, Math.max(dur, lines[l].end));
+/* The selected word has an end of its own to move (not the line end marker, not a line without word tags). */
+const hasEnd = () => !lines[sel.l].plain && sel.w < lines[sel.l].words.length;
+const nudgeEnd = d => { if (hasEnd()) edit(() => setEnd(sel.l, sel.w, endOf(sel.l, sel.w) + d)); };
+const endHere = () => { if (hasEnd()) edit(() => setEnd(sel.l, sel.w, now())); };
+const noPause = () => { if (hasEnd() && sel.w + 1 < lines[sel.l].words.length) edit(() => setEnd(sel.l, sel.w, at(sel.l, sel.w + 1))); };
 const snap = () => JSON.stringify(doc);
 function edit(fn) { const b = snap(); fn(); commit(b); }
 function commit(before) { if (before !== snap()) { undo.push(before); redo = []; dirty = true; saveLyrics(); syncText(); } render(); }
@@ -200,10 +211,10 @@ function step(d) {
   select(l, w, audio.paused);
 }
 /* Drag a time: msPerPx converts movement. The view may redraw freely meanwhile. */
-function drag(e, l, w, msPerPx, done) {
+function drag(e, l, w, msPerPx, done, isEnd) {
   e.preventDefault(); e.stopPropagation(); document.activeElement?.blur?.();
-  sel = { l, w }; const x0 = e.clientX, t0 = at(l, w), before = snap(); let moved = false;
-  const move = ev => { if (Math.abs(ev.clientX - x0) > 2) moved = true; if (moved) { setT(l, w, t0 + (ev.clientX - x0) * msPerPx); render(); } };
+  sel = { l, w }; const x0 = e.clientX, t0 = isEnd ? endOf(l, w) : at(l, w), before = snap(); let moved = false;
+  const move = ev => { if (Math.abs(ev.clientX - x0) > 2) moved = true; if (moved) { (isEnd ? setEnd : setT)(l, w, t0 + (ev.clientX - x0) * msPerPx); render(); } };
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); done?.(moved); commit(before); };
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   render();
@@ -215,14 +226,14 @@ const seek = ms => { stopAt = null; loop = null; audio.currentTime = clamp(ms, 0
 function playFrom(a, b, looping) { seek(a); stopAt = b ?? null; loop = looping ? [a, b] : null; audio.play().catch(() => {}); }
 /* Restart and skip buttons: move the playhead, keep playing or paused, and bring it into view. */
 function jump(ms) { if (C.state === 'rec') C.cancel(); seek(ms); D().follow?.(now(), active(now())); }
-const wordEnd = (l, w) => w < lines[l].words.length ? at(l, w + 1) : at(l, w) + 400;
+const wordEnd = (l, w) => w < lines[l].words.length ? endOf(l, w) : at(l, w) + 400;
 const hear = () => playFrom(at(sel.l, sel.w), wordEnd(sel.l, sel.w));
 const toggle = () => { if (audio.paused) { stopAt = null; audio.play().catch(() => {}); } else { loop = null; audio.pause(); } };
 function active(t) {
   let l = -1; lines.forEach((L, i) => { if (L.start <= t) l = i; });
-  if (l < 0) return { l, w: -1 };
-  let w = -1; if (t < lines[l].end) lines[l].words.forEach((x, i) => { if (x.t <= t) w = i; });
-  return { l, w };
+  if (l < 0) return { l, w: -1, last: -1 };
+  let last = -1; if (t < lines[l].end) lines[l].words.forEach((x, i) => { if (x.t <= t) last = i; });
+  return { l, w: last >= 0 && t < endOf(l, last) ? last : -1, last }; // w is -1 in a pause
 }
 let shown = '';
 function tick() {
@@ -249,11 +260,11 @@ function wave(cv, t0, t1, w, hgt) {
   }
 }
 const label = w => w.text.trim() || '·';
-const BASE = '<kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> move the word 10 ms (<kbd>Shift</kbd> 50) · <kbd>↑</kbd> <kbd>↓</kbd> previous or next word · <kbd>Enter</kbd> hear it';
+const BASE = '<kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> move the word 10 ms (<kbd>Shift</kbd> 50) · <kbd>[</kbd> <kbd>]</kbd> move where it ends · <kbd>↑</kbd> <kbd>↓</kbd> previous or next word · <kbd>Enter</kbd> hear it';
 
 /* ---------- views ---------- */
 const A = {
-  id: 'timeline', name: 'Timeline', about: 'The whole song runs left to right over its waveform. Drag the blue edge where a word starts. Zoom in for precision.', keys: BASE, pps: 160,
+  id: 'timeline', name: 'Timeline', about: 'The whole song runs left to right over its waveform. Drag a blue edge where a word starts, or a short dark edge where it ends. Zoom in for precision.', keys: BASE, pps: 160,
   mount() {
     this.cv = h('canvas'); this.in = h('div', { id: 'a-in' }, this.cv); this.ph = h('div', { className: 'ph' });
     this.sc = h('div', { id: 'a-scroll' }, this.in); this.sc.onscroll = () => this.draw();
@@ -271,9 +282,10 @@ const A = {
     lines.forEach((L, l) => { const top = this.H + 14 + (l % 2) * 54;
       L.words.forEach((w, i) => {
         const b = h('div', { className: 'blk' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: label(w), title: fmt(w.t) });
-        b.style.cssText = `left:${w.t * p}px;width:${Math.max(3, (at(l, i + 1) - w.t) * p - 1)}px;top:${top}px`; b.onclick = () => select(l, i, true); kids.push(b);
+        b.style.cssText = `left:${w.t * p}px;width:${Math.max(3, (endOf(l, i) - w.t) * p - 1)}px;top:${top}px`; b.onclick = () => select(l, i, true); kids.push(b);
       });
       for (let i = 0; i < edges(L); i++) { const g = h('div', { className: 'grab' + (sel.l === l && sel.w === i ? ' sel' : '') }); g.style.cssText = `left:${at(l, i) * p}px;top:${top}px;bottom:auto;height:46px`; g.onpointerdown = e => drag(e, l, i, 1000 / this.pps); kids.push(g); }
+      if (!L.plain) L.words.slice(0, -1).forEach((w, i) => { const g = h('div', { className: 'grab end' + (sel.l === l && sel.w === i ? ' sel' : ''), title: 'Where the word ends' }); g.style.cssText = `left:${endOf(l, i) * p}px;top:${top + 23}px;bottom:auto;height:23px`; g.onpointerdown = e => drag(e, l, i, 1000 / this.pps, null, true); kids.push(g); });
     });
     this.in.replaceChildren(...kids); this.draw(); this.tick(now());
   },
@@ -283,7 +295,7 @@ const A = {
 };
 
 const B = {
-  id: 'strips', name: 'Line strips', about: 'Every lyric line gets its own strip, stretched to full width. Drag the dividers between words.', keys: BASE,
+  id: 'strips', name: 'Line strips', about: 'Every lyric line gets its own strip, stretched to full width. Drag the dividers where words start, or the short dark ones where they end.', keys: BASE,
   range(l) { const L = lines[l], pad = 250; return [Math.max(0, L.start - pad), L.end + pad]; },
   mount() { this.frozen = null; },
   render() {
@@ -291,9 +303,10 @@ const B = {
     stage.replaceChildren(...lines.map((L, l) => {
       const [a, b] = this.frozen && this.frozen.l === l ? this.frozen.r : this.range(l), pc = t => (t - a) / (b - a) * 100, cv = h('canvas'), ph = h('div', { className: 'ph', hidden: true }), strip = h('div', { className: 'strip' }, cv, ph);
       wave(cv, a, b, W, 54);
-      const segs = L.words.map((w, i) => { const s = h('div', { className: 'seg' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: label(w), title: fmt(w.t) }); s.style.cssText = `left:${pc(w.t)}%;width:${pc(at(l, i + 1)) - pc(w.t)}%`; s.onclick = () => select(l, i, true); return s; });
+      const segs = L.words.map((w, i) => { const s = h('div', { className: 'seg' + (sel.l === l && sel.w === i ? ' sel' : ''), textContent: label(w), title: fmt(w.t) }); s.style.cssText = `left:${pc(w.t)}%;width:${pc(endOf(l, i)) - pc(w.t)}%`; s.onclick = () => select(l, i, true); return s; });
       strip.append(...segs);
       for (let i = 0; i < edges(L); i++) { const g = h('div', { className: 'grab' + (sel.l === l && sel.w === i ? ' sel' : '') }); g.style.left = pc(at(l, i)) + '%'; g.onpointerdown = e => { this.frozen = { l, r: [a, b] }; drag(e, l, i, (b - a) / strip.clientWidth, () => { this.frozen = null; }); }; strip.append(g); }
+      if (!L.plain) L.words.slice(0, -1).forEach((w, i) => { const g = h('div', { className: 'grab end' + (sel.l === l && sel.w === i ? ' sel' : ''), title: 'Where the word ends' }); g.style.left = pc(endOf(l, i)) + '%'; g.onpointerdown = e => { this.frozen = { l, r: [a, b] }; drag(e, l, i, (b - a) / strip.clientWidth, () => { this.frozen = null; }, true); }; strip.append(g); });
       const btn = h('button', { textContent: '▶ ' + fmt(L.start).slice(0, -3), title: 'Play this line' }); btn.onclick = () => playFrom(L.start - 150, L.end);
       const row = h('div', { className: 'row' }, btn, strip); this.rows.push({ row, ph, segs, a, b }); return row;
     }));
@@ -305,17 +318,18 @@ const B = {
 };
 
 const C = {
-  id: 'retap', name: 'Re-tap', about: 'Fix a line by feel: it plays from just before the line and you press Space on each word, then once more when the line ends. Compare old and new, and keep or retry.', state: 'idle', taps: [],
-  keys: '<kbd>Space</kbd> start, then tap each word · <kbd>Enter</kbd> play the line · <kbd>↑</kbd> <kbd>↓</kbd> previous or next line · <kbd>Esc</kbd> cancel · try 0.5× speed for fast lines',
-  mount() { this.reset(); }, reset() { this.state = 'idle'; this.taps = []; this.before = null; },
+  id: 'retap', name: 'Re-tap', about: 'Fix a line by feel: it plays from just before the line and you press Space on each word, then once more when the line ends. Press E when a word stops before the next one starts. Compare old and new, and keep or retry.', state: 'idle', taps: [],
+  keys: '<kbd>Space</kbd> start, then tap each word · <kbd>E</kbd> the word just ended · <kbd>Enter</kbd> play the line · <kbd>↑</kbd> <kbd>↓</kbd> previous or next line · <kbd>Esc</kbd> cancel · try 0.5× speed for fast lines',
+  mount() { this.reset(); }, reset() { this.state = 'idle'; this.taps = []; this.ends = []; this.before = null; },
   times: L => [...L.words.map(w => w.t), L.end].slice(0, edges(L)),
-  start() { audio.pause(); if (this.state === 'review') this.revert(); this.state = 'rec'; this.taps = []; this.before = snap(); this.old = this.times(lines[sel.l]); playFrom(lines[sel.l].start - 1500); render(); },
+  start() { audio.pause(); if (this.state === 'review') this.revert(); this.state = 'rec'; this.taps = []; this.ends = []; this.before = snap(); this.old = this.times(lines[sel.l]); playFrom(lines[sel.l].start - 1500); render(); },
   tap() {
     if (this.state !== 'rec') return this.start();
     const n = this.taps.length; this.taps.push(Math.round(Math.max(now(), n ? this.taps[n - 1] + 10 : 0) / 10) * 10);
-    if (this.taps.length === LrcEdit.taps(doc, sel.l)) { LrcEdit.retime(doc, sel.l, this.taps); this.state = 'review'; audio.pause(); }
+    if (this.taps.length === LrcEdit.taps(doc, sel.l)) { LrcEdit.retime(doc, sel.l, this.taps); this.ends.forEach((t, i) => setEnd(sel.l, i, t)); this.state = 'review'; audio.pause(); }
     render();
   },
+  stopped() { const n = this.taps.length; if (this.state === 'rec' && n && n <= lines[sel.l].words.length - 1) this.ends[n - 1] = now(); }, // the last word ends with the line
   revert() { setDoc(JSON.parse(this.before)); }, cancel() { audio.pause(); if (this.state === 'review') this.revert(); this.reset(); render(); },
   keep() { const b = this.before; this.reset(); commit(b); },
   go(d) { if (this.state === 'review') this.keep(); else if (this.state === 'rec') this.cancel(); select(clamp(sel.l + d, 0, lines.length - 1), 0, true); },
@@ -330,32 +344,32 @@ const C = {
       h('div', { className: 'btns' }, b('Previous line', () => this.go(-1)), h('span', { className: 'time', textContent: `Line ${sel.l + 1} of ${lines.length}` }), b('Next line', () => this.go(1))),
       big, cmp,
       h('div', { role: 'status', textContent: rec ? (n && n === L.words.length ? 'Tap once more when the line ends' : n ? 'Keep going…' : 'Get ready, tap on the first word') : rev ? 'Listen back, then keep it or try again.' : L.plain ? 'This line has no word timings, so one tap sets when it starts.' : 'Ready when you are.' }),
-      h('div', { className: 'btns' }, ...(rec ? [b('Tap (Space)', () => this.tap(), 'main'), b('Cancel', () => this.cancel())] : rev ? [b('Keep', () => this.keep(), 'main'), b('Play line', () => this.playLine()), b('Try again', () => this.start()), b('Cancel', () => this.cancel())] : [b('Re-tap this line', () => this.start(), 'main'), b('Play line', () => this.playLine())]))));
+      h('div', { className: 'btns' }, ...(rec ? [b('Tap (Space)', () => this.tap(), 'main'), b('Word ended (E)', () => this.stopped()), b('Cancel', () => this.cancel())] : rev ? [b('Keep', () => this.keep(), 'main'), b('Play line', () => this.playLine()), b('Try again', () => this.start()), b('Cancel', () => this.cancel())] : [b('Re-tap this line', () => this.start(), 'main'), b('Play line', () => this.playLine())]))));
   },
   playLine() { playFrom(lines[sel.l].start - 200, lines[sel.l].end); },
   tick(t) { if (this.state === 'rec' && (audio.ended || t > this.old[this.old.length - 1] + 6000)) this.cancel(); },
-  key(e) { if (e.key === ' ') { if (!e.repeat) this.tap(); } else if (e.key === 'Enter') { if (this.state !== 'rec') this.playLine(); } else if (e.key === 'Escape') this.cancel(); else if (e.key === 'ArrowUp') this.go(-1); else if (e.key === 'ArrowDown') this.go(1); else return false; return true; },
+  key(e) { if (e.key === ' ') { if (!e.repeat) this.tap(); } else if (e.key === 'Enter') { if (this.state !== 'rec') this.playLine(); } else if (e.key === 'e' || e.key === 'E') this.stopped(); else if (e.key === 'Escape') this.cancel(); else if (e.key === 'ArrowUp') this.go(-1); else if (e.key === 'ArrowDown') this.go(1); else return false; return true; },
 };
 
 const T = {
-  id: 'table', name: 'Table', about: 'One row per word with its start and length. Changing a length moves the next word’s start.', keys: BASE, mount() {},
+  id: 'table', name: 'Table', about: 'One row per word with its start, end and length. Changing an end or a length moves only where that word stops; the last word’s moves the end of the line.', keys: BASE, mount() {},
   render() {
     const y = stage.scrollTop, f = document.activeElement?.id, body = h('tbody'); this.rows = [];
     lines.forEach((L, l) => {
-      const c = h('td', { colSpan: 5, textContent: `Line ${l + 1}` }); body.append(h('tr', { className: 'ln' }, c));
+      const c = h('td', { colSpan: 6, textContent: `Line ${l + 1}` }); body.append(h('tr', { className: 'ln' }, c));
       L.words.forEach((w, i) => {
         const num = (id, v, set) => { const x = h('input', { id: `${id}-${l}-${i}`, value: v, inputMode: 'decimal' }); x.setAttribute('aria-label', `${id} of ${label(w)}`); x.onfocus = () => { sel = { l, w: i }; this.mark(); }; x.onchange = () => { const m = x.value.trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); if (m) edit(() => set((+(m[1] || 0) * 60 + +m[2]) * 1000)); else render(); }; return x; };
         const play = h('button', { textContent: '▶', title: 'Hear this word' }); play.onclick = () => { select(l, i); hear(); };
         const nb = h('div', { className: 'btns' }, ...[-50, -10, 10, 50].map(d => { const x = h('button', { textContent: (d > 0 ? '+' : '−') + Math.abs(d), title: `Move ${d} ms` }); x.onclick = () => { sel = { l, w: i }; nudge(d); }; return x; }));
-        const tr = h('tr', {}, h('td', {}, play), h('td', { textContent: label(w) }), h('td', {}, num('start', fmt(w.t), v => setT(l, i, v))), h('td', {}, L.plain ? '' : num('length', ((at(l, i + 1) - w.t) / 1000).toFixed(2), v => setT(l, i + 1, w.t + v))), h('td', {}, nb));
+        const tr = h('tr', {}, h('td', {}, play), h('td', { textContent: label(w) }), h('td', {}, num('start', fmt(w.t), v => setT(l, i, v))), h('td', {}, L.plain ? '' : num('end', fmt(endOf(l, i)), v => setEnd(l, i, v))), h('td', {}, L.plain ? '' : num('length', ((endOf(l, i) - w.t) / 1000).toFixed(2), v => setEnd(l, i, w.t + v))), h('td', {}, nb));
         this.rows.push({ tr, l, i }); body.append(tr);
       });
     });
-    stage.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Word', 'Start', 'Length (s)', 'Move (ms)'].map(x => h('th', { textContent: x })))), body));
+    stage.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Word', 'Start', 'End', 'Length (s)', 'Move start (ms)'].map(x => h('th', { textContent: x })))), body));
     stage.scrollTop = y; if (f) $(f)?.focus({ preventScroll: true }); this.mark(); this.tick(now(), active(now()));
   },
   mark() { this.rows.forEach(r => r.tr.classList.toggle('sel', r.l === sel.l && r.i === sel.w)); },
-  follow(t, a) { this.rows.find(r => r.l === Math.max(0, a.l) && r.i === Math.max(0, a.w)).tr.scrollIntoView({ block: 'center' }); },
+  follow(t, a) { this.rows.find(r => r.l === Math.max(0, a.l) && r.i === Math.max(0, a.last)).tr.scrollIntoView({ block: 'center' }); },
   reveal() { this.rows.find(r => r.l === sel.l && r.i === sel.w)?.tr.scrollIntoView({ block: 'nearest' }); },
   tick(t, a) { this.rows.forEach(r => r.tr.classList.toggle('on', r.l === a.l && r.i === a.w)); },
 };
@@ -369,7 +383,7 @@ const E = {
     const w = this.ps[sel.l].ws[Math.min(sel.w, lines[sel.l].words.length - 1)];
     if (this.open && w) {
       const b = (t, f) => { const x = h('button', { textContent: t }); x.onclick = f; return x; };
-      const pop = h('div', { className: 'pop' }, h('span', { className: 'time', textContent: `starts ${fmt(at(sel.l, sel.w))}, lasts ${((wordEnd(sel.l, sel.w) - at(sel.l, sel.w)) / 1000).toFixed(2)} s` }), b('−50', () => nudge(-50)), b('−10', () => nudge(-10)), b('+10', () => nudge(10)), b('+50', () => nudge(50)), b('Hear', hear), b('Start at playhead', () => edit(() => setT(sel.l, sel.w, now()))), b('Close', () => { this.open = false; render(); }));
+      const pop = h('div', { className: 'pop' }, h('span', { className: 'time', textContent: `starts ${fmt(at(sel.l, sel.w))}, ends ${fmt(wordEnd(sel.l, sel.w))}, lasts ${((wordEnd(sel.l, sel.w) - at(sel.l, sel.w)) / 1000).toFixed(2)} s` }), b('−50', () => nudge(-50)), b('−10', () => nudge(-10)), b('+10', () => nudge(10)), b('+50', () => nudge(50)), b('Hear', hear), b('Start at playhead', () => edit(() => setT(sel.l, sel.w, now()))), ...(hasEnd() ? [h('span', { className: 'time', textContent: 'Where it ends' }), b('−50', () => nudgeEnd(-50)), b('−10', () => nudgeEnd(-10)), b('+10', () => nudgeEnd(10)), b('+50', () => nudgeEnd(50)), b('End at playhead', endHere), b('No pause', noPause)] : []), b('Close', () => { this.open = false; render(); }));
       stage.append(pop); const r = w.getBoundingClientRect(), s = stage.getBoundingClientRect();
       pop.style.left = clamp(r.left - s.left + r.width / 2 - pop.offsetWidth / 2, 8, Math.max(8, stage.clientWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = r.bottom - s.top + stage.scrollTop + 8 + 'px';
     }
@@ -391,12 +405,14 @@ const F = {
     const cv = h('canvas'); wave(cv, a, b, W, 208); this.ph = h('div', { className: 'ph' }); this.a = a;
     const lens = h('div', { className: 'lens' }, cv, h('div', { className: 'mid' }), this.ph);
     lines.forEach((M, l) => M.words.forEach((w, i) => { if (w.t < a || w.t > b) return; const s = h('span', { className: 'lab' + (l === sel.l && i === sel.w ? ' sel' : ''), textContent: label(w) }); s.style.left = (w.t - a) / this.span * 100 + '%'; if (!s.classList.contains('sel')) s.style.bottom = '38px'; lens.append(s); }));
+    if (hasEnd()) { const s = h('div', { className: 'stop', title: 'Where the word ends' }); s.style.left = (endOf(sel.l, sel.w) - a) / this.span * 100 + '%'; lens.append(s); }
     lens.onpointerdown = e => { const was = !!loop && !audio.paused; drag(e, sel.l, sel.w, -this.span / W, () => { if (was) this.restart(); }); };
     const flat = lines.flatMap((M, l) => M.words.map((_, i) => l + ',' + i)), B = (x, f, c = '') => { const e = h('button', { textContent: x, className: c }); e.onclick = f; return e; };
     stage.replaceChildren(h('div', { className: 'center' },
       h('div', { className: 'big' }, ...L.words.map((w, i) => h('span', { textContent: w.text, className: i === sel.w ? 'next' : '' }))), lens,
       h('div', { className: 'time', textContent: `${fmt(t)}, word ${flat.indexOf(sel.l + ',' + sel.w) + 1} of ${flat.length}` }),
-      h('div', { className: 'btns' }, B('Previous', () => step(-1)), B('−50', () => this.mv(-50)), B('−10', () => this.mv(-10)), B('Loop', () => this.loop()), B('+10', () => this.mv(10)), B('+50', () => this.mv(50)), B('Looks right, next', () => this.next(), 'main'))));
+      h('div', { className: 'btns' }, B('Previous', () => step(-1)), B('−50', () => this.mv(-50)), B('−10', () => this.mv(-10)), B('Loop', () => this.loop()), B('+10', () => this.mv(10)), B('+50', () => this.mv(50)), B('Looks right, next', () => this.next(), 'main')),
+      hasEnd() ? h('div', { className: 'btns' }, h('span', { className: 'time', textContent: `Ends ${fmt(endOf(sel.l, sel.w))}` }), B('−50', () => nudgeEnd(-50)), B('−10', () => nudgeEnd(-10)), B('+10', () => nudgeEnd(10)), B('+50', () => nudgeEnd(50)), B('No pause', noPause)) : null));
     this.tick(now());
   },
   mv(d) { const on = !!loop && !audio.paused; nudge(d); if (on) this.restart(); },
@@ -523,7 +539,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'BUTTON' && (k === ' ' || k === 'Enter')) e.target.blur();
   if (k === 'Home' || /^[jl]$/i.test(k)) { e.preventDefault(); return jump(k === 'Home' ? 0 : now() + (/j/i.test(k) ? -5000 : 5000)); }
   if (D().key) { if (D().key(e)) return e.preventDefault(); if (D() === C) return; }
-  if (k === ' ') toggle(); else if (k === 'Enter') hear(); else if (k === 'ArrowLeft') nudge(e.shiftKey ? -50 : -10); else if (k === 'ArrowRight') nudge(e.shiftKey ? 50 : 10); else if (k === 'ArrowUp') step(-1); else if (k === 'ArrowDown') step(1); else return;
+  if (k === ' ') toggle(); else if (k === 'Enter') hear(); else if (k === 'ArrowLeft') nudge(e.shiftKey ? -50 : -10); else if (k === 'ArrowRight') nudge(e.shiftKey ? 50 : 10); else if (k === '[' || k === '{') nudgeEnd(k === '{' ? -50 : -10); else if (k === ']' || k === '}') nudgeEnd(k === '}' ? 50 : 10); else if (k === 'ArrowUp') step(-1); else if (k === 'ArrowDown') step(1); else return;
   e.preventDefault();
 });
 addEventListener('resize', () => render());

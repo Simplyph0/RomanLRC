@@ -17,29 +17,27 @@ function read(raw) {
   const first = segs.findIndex(s => s.text.trim());
   // [line][first word]: LDDC writes both when they differ. Further apart, or more of them, they are repeats: [00:10.00][00:50.00]text
   if (first < 0 || first > 1 || first === segs.length - 1 || first && segs[1].t - segs[0].t > 5000) return null;
-  const words = []; let end = null, pause = false;
+  const words = []; let end = null;
   for (const s of segs.slice(first)) {
     const last = words[words.length - 1];
     if (!s.text.trim()) { if (end === null) end = s; if (s.text) last.text += ' '; continue; } // the word before ends here
-    if (end && s.t - end.t > 9) pause = true;
+    if (end && s.t - end.t > 9) last.stop = end.tag; // a pause: the word before keeps its own end
     if (last && /^\s/.test(s.text)) last.text += ' ';
     end = null; words.push({ tag: s.tag, text: s.text.trimStart() });
   }
-  return { lead, start: segs[0].tag, words, end, pause, inner: words.length > 1 };
+  return { lead, start: segs[0].tag, words, end, inner: words.length > 1 };
 }
 
 /* At least one line needs a timestamp between two words; [start]a whole line[end] alone is line timing. */
 const detect = text => text.split(/\r?\n/).some(l => { const r = read(l); return !!r && r.inner; });
 
 function toLrc(text) {
-  let pause = false;
   const lrc = text.split(/(\r?\n)/).map((raw, i) => {
     const r = i % 2 ? null : read(raw);
     if (!r) return raw;
-    pause = pause || r.pause;
-    return `${r.lead}[${r.start}]` + r.words.map(w => `<${w.tag}>${w.text.replace(/\s+/g, ' ')}`).join('').trimEnd() + (r.end ? `<${r.end.tag}>` : '');
+    return `${r.lead}[${r.start}]` + r.words.map(w => `<${w.tag}>${w.text.replace(/\s+/g, ' ')}` + (w.stop ? `<${w.stop}>` : '')).join('').trimEnd() + (r.end ? `<${r.end.tag}>` : '');
   }).join('');
-  return { lrc, notes: pause ? ['pauses between words were dropped (each word runs until the next)'] : [] };
+  return { lrc, notes: [] };
 }
 
 return { detect, toLrc, name: 'square-bracket word timing' };

@@ -20,19 +20,27 @@ function readOffset(text) {
   return 0;
 }
 
-/* Split "<00:01.00>a <00:01.50>b" into [{ t, text }]; text before the first tag starts at lineT. A closing tag gives an empty last item. */
+/* Split "<00:01.00>a <00:01.50>b" into [{ t, text }]; text before the first tag starts at lineT. A closing tag gives an empty last item.
+   A word followed by a pause, "a <00:01.20><00:01.50>b", also gets `end`, the time it stops. */
 function parseWords(body, lineT) {
   const out = [];
   let t = lineT, last = 0;
   for (const m of body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>/g)) {
-    if (body.slice(last, m.index).trim()) out.push({ t, text: body.slice(last, m.index) });
+    const seg = body.slice(last, m.index), prev = out[out.length - 1];
+    if (seg.trim()) out.push({ t, text: seg });
+    else if (prev) { // nothing sung from t to this tag: the word before ended at t
+      if (seg && !/\s$/.test(prev.text)) prev.text += ' ';
+      if (prev.end === undefined) prev.end = t;
+    }
     t = toMs(m[1], m[2]); last = m.index + m[0].length;
   }
-  return out.concat({ t, text: body.slice(last) });
+  out.push({ t, text: body.slice(last) });
+  out.forEach((w, i) => { if (out[i + 1] && w.end === out[i + 1].t) delete w.end; }); // no pause
+  return out;
 }
 
 /* Parsed lines for playback: [{ t (ms, offset tag applied), text, words? }] sorted by time.
-   words: [{ t, text }], only on lines that have <mm:ss.xx> tags. */
+   words: [{ t, text, end? }], only on lines that have <mm:ss.xx> tags. */
 function parse(text) {
   const off = readOffset(text), out = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -45,7 +53,7 @@ function parse(text) {
     // word tags are written for one of the line's timestamps (the last one before them); repeats keep the same rhythm
     const first = toMs(tag[1], tag[2]), before = times.filter(t => t <= first);
     const base = before.length ? Math.max(...before) : Math.min(...times), words = parseWords(m[2], base);
-    for (const t of times) out.push({ t: t - off, text: body, words: words.map(w => ({ t: w.t - base + t - off, text: w.text })) });
+    for (const t of times) out.push({ t: t - off, text: body, words: words.map(w => ({ t: w.t - base + t - off, text: w.text, ...(w.end !== undefined && { end: w.end - base + t - off }) })) });
   }
   return out.sort((a, b) => a.t - b.t);
 }

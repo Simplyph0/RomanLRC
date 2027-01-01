@@ -6,10 +6,10 @@
 })(typeof self !== 'undefined' ? self : this, function (LrcSync) {
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const key = L => [L.start, L.plain || L.open ? '' : L.end, ...L.words.map(w => w.t)].join();
+const key = L => [L.start, L.plain || L.open ? '' : L.end, ...L.words.map(w => [w.t, w.end])].join();
 
 /* Returns { rows, eol, off, blanks, lines }; plain data, so it can be copied with JSON.
-   lines: [{ row, start, end, words: [{ t, text }], plain?, open? }] sorted by start, times in ms with [offset:] applied.
+   lines: [{ row, start, end, words: [{ t, text, end? }], plain?, open? }] sorted by start, times in ms with [offset:] applied.
    plain: no word tags, the whole line is one "word". open: no closing tag. In both cases `end` is only a guess for display. */
 function open(text) {
   const off = LrcSync.readOffset(text), rows = text.split(/\r?\n/), blanks = [], lines = [];
@@ -17,7 +17,7 @@ function open(text) {
     const start = p.t - off;
     if (!p.text) { blanks.push(start); return; }
     if (!p.words) { lines.push({ row, start, plain: true, words: [{ t: start, text: p.text }] }); return; }
-    const words = p.words.map(w => ({ t: w.t - off, text: w.text }));
+    const words = p.words.map(w => ({ t: w.t - off, text: w.text, ...(w.end !== undefined && { end: w.end - off }) }));
     if (words.length > 1 && !words[words.length - 1].text.trim()) lines.push({ row, start, end: words.pop().t, words });
     else lines.push({ row, start, open: true, words });
   }));
@@ -44,6 +44,20 @@ function settle(doc) {
 /* Start of word w; w === words.length is the end of the line. */
 const at = (doc, l, w) => w < doc.lines[l].words.length ? doc.lines[l].words[w].t : doc.lines[l].end;
 
+/* When word w stops: its own end if it is followed by a pause, else the next word's start (or the line end). */
+const endOf = (doc, l, w) => pause(doc.lines[l], w) ? doc.lines[l].words[w].end : at(doc, l, w + 1);
+
+/* Move where word w stops, kept after its start and no later than the next word. At the next word there is no pause.
+   The last word stops where the line ends. */
+function setEnd(doc, l, w, t, max) {
+  const L = doc.lines[l], W = L.words;
+  if (L.plain || w >= W.length) return;
+  if (w === W.length - 1) { delete W[w].end; return setT(doc, l, W.length, t, max); }
+  const next = W[w + 1].t;
+  t = Math.round(clamp(t, W[w].t + 10, next) / 10) * 10;
+  if (t < next) W[w].end = t; else delete W[w].end;
+}
+
 /* Move a word start (or the line end) to t, kept between its neighbours. `max` is the end of the song. */
 function setT(doc, l, w, t, max) {
   const L = doc.lines[l], W = L.words, before = doc.lines[l - 1], after = doc.lines[l + 1];
@@ -65,10 +79,16 @@ function setT(doc, l, w, t, max) {
 const taps = (doc, l) => doc.lines[l].plain ? 1 : doc.lines[l].words.length + 1;
 function retime(doc, l, times) {
   const L = doc.lines[l];
-  L.words.forEach((w, i) => { w.t = times[i]; });
+  L.words.forEach((w, i) => { if (w.end !== undefined) w.end += times[i] - w.t; w.t = times[i]; }); // a re-tapped word keeps its length
   L.start = times[0];
   if (!L.plain) { L.end = times[L.words.length]; delete L.open; }
   settle(doc);
+}
+
+/* A word's own end is written only while it still falls between its start and the next word (or the line end). */
+function pause(L, i) {
+  const w = L.words[i], next = i + 1 < L.words.length ? L.words[i + 1].t : L.open ? Infinity : L.end;
+  return w.end !== undefined && w.end >= w.t && w.end < next;
 }
 
 function save(doc) {
@@ -79,9 +99,9 @@ function save(doc) {
     if (!ls || ls.every(L => key(L) === L.was)) return raw;
     // a row with several timestamps becomes one row for each, because their timings now differ
     return ls.map(L => `[${f(L.start)}]` + (L.plain ? L.words[0].text
-      : L.words.map(w => `<${f(w.t)}>${w.text}`).join('').trimEnd() + (L.open ? '' : `<${f(L.end)}>`))).join(doc.eol);
+      : L.words.map((w, i) => `<${f(w.t)}>${w.text}` + (pause(L, i) ? `<${f(w.end)}>` : '')).join('').trimEnd() + (L.open ? '' : `<${f(L.end)}>`))).join(doc.eol);
   }).join(doc.eol);
 }
 
-return { open, save, at, setT, taps, retime };
+return { open, save, at, endOf, setT, setEnd, taps, retime };
 });

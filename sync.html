@@ -125,7 +125,7 @@ function tick(force) {
   }
   const words = lines[a] && lines[a].text && lines[a].words;
   let w = null;
-  if (words) for (let i = 0; i < words.length && words[i].t + sh <= t; i++) w = els[a].children[i];
+  if (words) for (let i = 0; i < words.length && words[i].t + sh <= t; i++) w = words[i].end !== undefined && words[i].end + sh <= t ? null : els[a].children[i];
   if (w !== activeWord) {
     if (activeWord) activeWord.classList.remove('on');
     if (w) w.classList.add('on');

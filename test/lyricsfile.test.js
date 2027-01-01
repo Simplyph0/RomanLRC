@@ -30,10 +30,10 @@ test('line-synced lines get no word tags; lines are sorted; list items may be un
   const r = L.toLrc((head + 'lines:\n- text: second\n  start_ms: 12500\n- text: first\n  start_ms: 10000\n').replace(/\n/g, '\r\n'));
   assert.equal(r.lrc.split('\n').slice(2).join('\n'), '[00:10.00]first\n[00:12.50]second\n');
 });
-test('the last word end wins over the line end; dropped pauses and mismatched text are reported', () => {
+test('the last word end wins over the line end; pauses are kept and mismatched text is reported', () => {
   const r = L.toLrc(head + "lines:\n- text: a c\n  start_ms: 0\n  end_ms: 900\n  words:\n  - {text: 'a ', start_ms: 0, end_ms: 100}\n  - {text: b, start_ms: 500, end_ms: 800}\n");
-  assert.match(r.lrc, /<00:00\.00>a <00:00\.50>b<00:00\.80>/);
-  assert.equal(r.notes.length, 2);
+  assert.match(r.lrc, /<00:00\.00>a <00:00\.10><00:00\.50>b<00:00\.80>/);
+  assert.equal(r.notes.length, 1);
 });
 test('plain-only and instrumental files', () => {
   const p = L.toLrc(head + 'plain: |\n  one\n\n  two\n');
