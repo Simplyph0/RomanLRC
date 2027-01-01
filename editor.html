@@ -115,6 +115,7 @@
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
 <script src="ttml.js"></script>
+<script src="wordlrc.js"></script>
 <script src="credits.js"></script>
 <script src="settings.js"></script>
 <script src="lrcedit.js"></script>
@@ -432,8 +433,8 @@ $('save').onclick = () => { const a = h('a', { href: URL.createObjectURL(new Blo
 $('openl').onclick = () => $('fl').click(); $('opena').onclick = () => $('fa').click();
 
 /* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
-const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
-/* Read LRC, a Lyricsfile or TTML; throws a readable error. `fresh`: new lyrics, so take credits out if the switch is on. */
+const importer = t => [Lyricsfile, Ttml, WordLrc].find(f => f.detect(t));
+/* Read LRC or a format `importer` knows; throws a readable error. `fresh`: new lyrics, so take credits out if the switch is on. */
 let credits = null; // { before, after }: turning the switch off puts them back, unless the lyrics were edited since
 function readLyrics(t, fresh) {
   let notes = [];
@@ -480,7 +481,9 @@ box.oninput = () => { clearTimeout(typing); typing = setTimeout(applyText, 400);
 box.onblur = () => applyText();
 box.onpaste = e => {
   const t = e.clipboardData.getData('text'), all = box.selectionStart === 0 && box.selectionEnd === box.value.length;
-  if (all || importer(t)) { e.preventDefault(); box.value = t; applyText(true); }
+  const from = importer(t);
+  if (all || from && from !== WordLrc) { e.preventDefault(); box.value = t; applyText(true); }
+  else if (from) { e.preventDefault(); box.setRangeText(from.toLrc(t).lrc, box.selectionStart, box.selectionEnd, 'end'); box.oninput(); } // a few lines
 };
 $('credits').addEventListener('change', () => {
   const now = LrcEdit.save(doc); let t = null, msg;

@@ -72,6 +72,7 @@
 <script src="lrcsync.js"></script>
 <script src="lyricsfile.js"></script>
 <script src="ttml.js"></script>
+<script src="wordlrc.js"></script>
 <script src="credits.js"></script>
 <script src="settings.js"></script>
 <script>
@@ -130,7 +131,7 @@ $('clear').onclick = () => { inp.value = ''; $('note').textContent = ''; render(
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => readFile(e.target.files[0]);
 /* The reader for other lyrics formats, or undefined if the text is LRC or plain. */
-const importer = t => [Lyricsfile, Ttml].find(f => f.detect(t));
+const importer = t => [Lyricsfile, Ttml, WordLrc].find(f => f.detect(t));
 /* Take credits out of new lyrics if the switch is on. Turning it off again puts them back, unless the text was edited since. */
 let credits = null; // { before, after }
 function clean(t, whole = x => x) {
@@ -143,7 +144,7 @@ $('credits').addEventListener('change', () => {
   else if (credits && inp.value === credits.after) { inp.value = credits.before; $('note').textContent = 'Put the credits back'; }
   render();
 });
-/* Put text in the input; a Lyricsfile or TTML is converted to LRC first. */
+/* Put text in the input; other formats are converted to LRC first. */
 function load(t) {
   $('note').textContent = '';
   const from = importer(t);
@@ -158,10 +159,14 @@ function load(t) {
   inp.value = c.text; render();
 }
 inp.addEventListener('paste', e => {
-  const t = e.clipboardData.getData('text');
-  if (importer(t)) { e.preventDefault(); return load(t); }
+  let t = e.clipboardData.getData('text'), notes = [];
+  const from = importer(t);
+  // square-bracket word timing may be a few lines pasted into other lyrics, so it goes in at the cursor like any LRC
+  if (from === WordLrc) { const r = from.toLrc(t); t = r.lrc; notes = [`Converted ${from.name} to LRC`, ...r.notes]; }
+  else if (from) { e.preventDefault(); return load(t); }
   const a = inp.selectionStart, b = inp.selectionEnd, v = inp.value, c = clean(t, x => v.slice(0, a) + x + v.slice(b));
-  if (c.note) { e.preventDefault(); inp.setRangeText(c.text, a, b, 'end'); $('note').textContent = c.note; render(); }
+  if (c.note) notes.push(c.note);
+  if (notes.length) { e.preventDefault(); inp.setRangeText(c.text, a, b, 'end'); $('note').textContent = notes.join('; '); render(); }
 });
 function readFile(f) { if (f) f.text().then(load); }
 [inp, out].forEach(el => {
